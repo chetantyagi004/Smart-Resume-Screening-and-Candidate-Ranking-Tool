@@ -1,0 +1,424 @@
+{% extends "base.html" %}
+{% block title %}HR Dashboard — {{ app_name }}{% endblock %}
+{% block page_title %}HR Analytics Dashboard{% endblock %}
+{% block page_subtitle %}Real-time overview of resume screening, AI match scores, and top talent{% endblock %}
+
+{% block content %}
+<!-- Hero Banner -->
+<section class="hs-hero mb-4">
+    <div class="row align-items-center g-3 position-relative">
+        <div class="col-lg-8">
+            <div class="hs-hero-badge">
+                <i class="bi bi-cpu-fill"></i>
+                <span>TF-IDF + Cosine Similarity ({{ similarity_weight_pct }}%) &bull; Skill Coverage ({{ skill_weight_pct }}%)</span>
+            </div>
+            <h2>Screen Smarter. Rank Transparently. Hire Faster.</h2>
+            <p>
+                Upload multiple PDF resumes against any job description to extract skills automatically,
+                calculate explainable matching scores, and surface top-qualified candidates without bias.
+            </p>
+        </div>
+        <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
+            <a href="{{ url_for('upload_page') }}" class="btn btn-light fw-semibold px-3 py-2" style="border-radius:10px; color:#0f5132;">
+                <i class="bi bi-cloud-arrow-up-fill me-1"></i> Upload Resumes
+            </a>
+            {% if metrics.total_analyzed == 0 %}
+            <button type="button" data-load-demo class="btn btn-outline-light fw-semibold px-3 py-2" style="border-radius:10px;">
+                <i class="bi bi-magic me-1"></i> Load Demo Resumes
+            </button>
+            {% else %}
+            <a href="{{ url_for('export_csv') }}" class="btn btn-outline-light fw-semibold px-3 py-2" style="border-radius:10px;">
+                <i class="bi bi-download me-1"></i> Export CSV
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- KPI Cards -->
+<section class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="hs-kpi">
+            <div class="hs-kpi-top">
+                <span class="hs-kpi-label">Resumes Uploaded</span>
+                <div class="hs-kpi-icon"><i class="bi bi-file-earmark-pdf-fill"></i></div>
+            </div>
+            <div class="hs-kpi-value">{{ metrics.total_uploaded }}</div>
+            <div class="hs-kpi-meta">
+                {% if metrics.failed_uploads > 0 %}
+                <span class="text-warning fw-semibold">{{ metrics.failed_uploads }} rejected</span>
+                <span>invalid/empty</span>
+                {% else %}
+                <i class="bi bi-check-circle text-success"></i>
+                <span>All uploads valid PDFs</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="hs-kpi">
+            <div class="hs-kpi-top">
+                <span class="hs-kpi-label">Candidates Analyzed</span>
+                <div class="hs-kpi-icon teal"><i class="bi bi-people-fill"></i></div>
+            </div>
+            <div class="hs-kpi-value">{{ metrics.total_analyzed }}</div>
+            <div class="hs-kpi-meta">
+                <i class="bi bi-briefcase text-success"></i>
+                <span>Across {{ metrics.total_jobs }} job description(s)</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="hs-kpi">
+            <div class="hs-kpi-top">
+                <span class="hs-kpi-label">Average Match Score</span>
+                <div class="hs-kpi-icon deep"><i class="bi bi-speedometer2"></i></div>
+            </div>
+            <div class="hs-kpi-value">{{ "%.1f"|format(metrics.avg_score) }}%</div>
+            <div class="hs-kpi-meta">
+                <span>Sim {{ "%.0f"|format(metrics.avg_similarity) }}%</span>
+                <span>&bull;</span>
+                <span>Skills {{ "%.0f"|format(metrics.avg_skill_coverage) }}%</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="hs-kpi">
+            <div class="hs-kpi-top">
+                <span class="hs-kpi-label">Top Match Score</span>
+                <div class="hs-kpi-icon amber"><i class="bi bi-award-fill"></i></div>
+            </div>
+            <div class="hs-kpi-value">{{ "%.1f"|format(metrics.max_score) }}%</div>
+            <div class="hs-kpi-meta">
+                <span class="text-success fw-semibold">{{ metrics.tier_counts['Strong Match'] }}</span>
+                <span>strong match(es) (&ge;75%)</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Charts Row -->
+<section class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="hs-card h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-bar-chart-fill text-success"></i>
+                    Score Distribution
+                </h2>
+                <span class="small text-muted">Candidates by % band</span>
+            </div>
+            <div class="hs-card-body">
+                {% if metrics.total_analyzed > 0 %}
+                <div class="hs-chart-wrap">
+                    <canvas id="scoreDistributionChart"></canvas>
+                </div>
+                {% else %}
+                <div class="hs-empty-state py-4">
+                    <div class="hs-empty-icon"><i class="bi bi-bar-chart"></i></div>
+                    <p class="mb-2 fw-semibold text-dark">No screening data yet</p>
+                    <p class="small mb-3">Upload PDF resumes or load sample resumes to see analytics.</p>
+                    <button type="button" data-load-demo class="btn btn-hs-soft">
+                        <i class="bi bi-magic"></i> Try Sample Data
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="hs-card h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-pie-chart-fill text-success"></i>
+                    Match Tier Breakdown
+                </h2>
+                <span class="small text-muted">Transparent thresholds</span>
+            </div>
+            <div class="hs-card-body d-flex flex-column justify-content-center">
+                {% if metrics.total_analyzed > 0 %}
+                <div class="hs-chart-wrap-sm mb-3">
+                    <canvas id="tierDoughnutChart"></canvas>
+                </div>
+                <div class="row g-2 text-center small">
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 hs-tier-box-strong">
+                            <strong>{{ metrics.tier_counts['Strong Match'] }}</strong> Strong (&ge;75%)
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 hs-tier-box-good">
+                            <strong>{{ metrics.tier_counts['Good Match'] }}</strong> Good (50–74%)
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 hs-tier-box-fair">
+                            <strong>{{ metrics.tier_counts['Fair Match'] }}</strong> Fair (30–49%)
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 hs-tier-box-low">
+                            <strong>{{ metrics.tier_counts['Low Match'] }}</strong> Low (&lt;30%)
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="hs-empty-state py-4">
+                    <div class="hs-empty-icon"><i class="bi bi-pie-chart"></i></div>
+                    <p class="small mb-0">Tier breakdown will appear after analyzing candidates.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Top-Ranked Candidates + Activity / Jobs -->
+<section class="row g-3">
+    <div class="col-xl-8">
+        <div class="hs-card h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-trophy-fill text-success"></i>
+                    Top-Ranked Candidates
+                </h2>
+                <a href="{{ url_for('rankings_page') }}" class="btn btn-hs-soft btn-sm">
+                    View All <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+            {% if top_candidates %}
+            <div class="table-responsive">
+                <table class="hs-table">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Candidate</th>
+                            <th>Job Role</th>
+                            <th>Match Score</th>
+                            <th>Skills</th>
+                            <th class="text-end">Profile</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in top_candidates %}
+                        <tr>
+                            <td>
+                                <span class="hs-rank-badge {% if loop.index <= 3 %}rank-{{ loop.index }}{% endif %}">
+                                    {{ loop.index }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="hs-avatar">{{ c.name[:1]|upper }}</div>
+                                    <div>
+                                        <div class="fw-semibold text-dark">{{ c.name }}</div>
+                                        <div class="small text-muted">{{ c.email }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="small fw-medium text-secondary">{{ c.job_title }}</span>
+                            </td>
+                            <td style="min-width: 155px;">
+                                <div class="d-flex align-items-center justify-content-between small mb-1">
+                                    <strong class="text-dark">{{ "%.1f"|format(c.match_score) }}%</strong>
+                                    <span class="hs-badge {{ tier_badge_class(c.match_tier) }} py-0 px-2">{{ c.match_tier }}</span>
+                                </div>
+                                <div class="hs-progress">
+                                    {% set bar_cls = '' if c.match_score >= 75 else ('teal' if c.match_score >= 50 else ('amber' if c.match_score >= 30 else 'low')) %}
+                                    <div class="hs-progress-bar {{ bar_cls }}" style="width: {{ c.match_score }}%;"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="hs-skill-pill hs-skill-matched">
+                                    <i class="bi bi-check2"></i> {{ c.matched_skills|length }}
+                                </span>
+                                {% if c.missing_skills|length > 0 %}
+                                <span class="hs-skill-pill hs-skill-missing">
+                                    {{ c.missing_skills|length }} missing
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <a href="{{ url_for('candidate_detail', candidate_id=c.id) }}" class="btn btn-hs-outline btn-sm py-1 px-2">
+                                    Open
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="hs-empty-state">
+                <div class="hs-empty-icon"><i class="bi bi-people"></i></div>
+                <h5 class="fw-bold text-dark">No candidates ranked yet</h5>
+                <p class="small mb-3">Create a job description, upload multiple PDF resumes, and watch AI ranking in action.</p>
+                <div class="d-flex justify-content-center gap-2 flex-wrap">
+                    <a href="{{ url_for('jobs_page') }}" class="btn btn-hs-primary">
+                        <i class="bi bi-plus-circle"></i> Create Job Description
+                    </a>
+                    <button type="button" data-load-demo class="btn btn-hs-soft">
+                        <i class="bi bi-magic"></i> Load Demo Dataset
+                    </button>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-xl-4 d-flex flex-column gap-3">
+        <!-- Average Score by Job Chart -->
+        {% if metrics.job_chart.labels %}
+        <div class="hs-card">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-briefcase-fill text-success"></i>
+                    Avg Score by Role
+                </h2>
+            </div>
+            <div class="hs-card-body">
+                <div class="hs-chart-wrap-sm">
+                    <canvas id="jobAvgChart"></canvas>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Recent Upload Activity -->
+        <div class="hs-card flex-grow-1">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-activity text-success"></i>
+                    Recent Activity
+                </h2>
+                <a href="{{ url_for('upload_page') }}" class="small text-success fw-semibold text-decoration-none">Upload</a>
+            </div>
+            <div class="hs-card-body p-3">
+                {% if recent_events %}
+                <div class="d-flex flex-column gap-2">
+                    {% for ev in recent_events %}
+                    <div class="d-flex align-items-start gap-2 p-2 rounded-3 hs-activity-item">
+                        <i class="bi {% if ev.status == 'success' %}bi-check-circle-fill text-success{% else %}bi-exclamation-circle-fill text-danger{% endif %} mt-1"></i>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="small fw-semibold text-dark text-truncate">{{ ev.filename }}</div>
+                            <div class="text-muted" style="font-size:0.75rem;">
+                                {{ ev.job_title }} &bull; {{ ev.message }}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="small text-muted text-center py-4 mb-0">Upload logs will appear here once resumes are processed.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+{% if metrics.total_analyzed > 0 %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Score Distribution Histogram
+    const distCtx = document.getElementById('scoreDistributionChart');
+    if (distCtx) {
+        new Chart(distCtx, {
+            type: 'bar',
+            data: {
+                labels: ['0–19%', '20–39%', '40–59%', '60–79%', '80–100%'],
+                datasets: [{
+                    label: 'Candidates',
+                    data: {{ metrics.score_buckets | tojson }},
+                    backgroundColor: ['#cbd5e1', '#fbbf24', '#5eead4', '#22c55e', '#15803d'],
+                    borderRadius: 10,
+                    borderSkipped: false,
+                    maxBarThickness: 54
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { stepSize: 1, precision: 0 },
+                        grid: { color: '#eaf1ed' }
+                    },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    // 2. Match Tier Doughnut Chart
+    const tierCtx = document.getElementById('tierDoughnutChart');
+    if (tierCtx) {
+        const tiers = {{ metrics.tier_counts | tojson }};
+        new Chart(tierCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Strong Match', 'Good Match', 'Fair Match', 'Low Match'],
+                datasets: [{
+                    data: [
+                        tiers['Strong Match'],
+                        tiers['Good Match'],
+                        tiers['Fair Match'],
+                        tiers['Low Match']
+                    ],
+                    backgroundColor: ['#16a34a', '#0d9488', '#f59e0b', '#94a3b8'],
+                    borderWidth: 3,
+                    borderColor: '#ffffff',
+                    hoverOffset: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '66%',
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+
+    // 3. Job Average Score Horizontal Bar Chart
+    const jobCtx = document.getElementById('jobAvgChart');
+    if (jobCtx) {
+        const jobData = {{ metrics.job_chart | tojson }};
+        new Chart(jobCtx, {
+            type: 'bar',
+            data: {
+                labels: jobData.labels,
+                datasets: [{
+                    label: 'Avg Match %',
+                    data: jobData.avg_scores,
+                    backgroundColor: '#16a34a',
+                    borderRadius: 8,
+                    maxBarThickness: 28
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid: { color: '#eaf1ed' }
+                    },
+                    y: { grid: { display: false } }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endif %}
+{% endblock %}

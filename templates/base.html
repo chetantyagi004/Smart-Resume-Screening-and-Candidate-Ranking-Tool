@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ app_name }}{% endblock %} — Smart Resume Screening</title>
+
+    <!-- Early Theme Bootstrap (prevents flash of wrong theme) -->
+    <script>
+        (function () {
+            try {
+                var pref = localStorage.getItem('hs-theme') || 'system';
+                var resolved = pref === 'system'
+                    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                    : pref;
+                document.documentElement.setAttribute('data-theme-preference', pref);
+                document.documentElement.setAttribute('data-theme', resolved);
+                document.documentElement.setAttribute('data-bs-theme', resolved);
+            } catch (e) {}
+        })();
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5.3 + Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Custom HireSmart Green & White Theme -->
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<div class="hs-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="hsSidebarBackdrop" class="hs-sidebar-backdrop"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="hsSidebar" class="hs-sidebar">
+        <a href="{{ url_for('dashboard') }}" class="hs-brand">
+            <div class="hs-brand-mark">
+                <i class="bi bi-stars"></i>
+            </div>
+            <div>
+                <div class="hs-brand-name">{{ app_name }}</div>
+                <div class="hs-brand-sub">AI Talent Screening</div>
+            </div>
+        </a>
+
+        <div class="hs-nav-label">Workspace</div>
+        <nav class="hs-nav">
+            <a href="{{ url_for('dashboard') }}" class="hs-nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+                <i class="bi bi-grid-1x2-fill"></i>
+                <span>Dashboard</span>
+            </a>
+            <a href="{{ url_for('jobs_page') }}" class="hs-nav-link {% if active_page == 'jobs' %}active{% endif %}">
+                <i class="bi bi-briefcase-fill"></i>
+                <span>Job Descriptions</span>
+                {% if nav_job_count > 0 %}
+                <span class="hs-nav-badge">{{ nav_job_count }}</span>
+                {% endif %}
+            </a>
+            <a href="{{ url_for('upload_page') }}" class="hs-nav-link {% if active_page == 'upload' %}active{% endif %}">
+                <i class="bi bi-cloud-arrow-up-fill"></i>
+                <span>Upload Resumes</span>
+            </a>
+            <a href="{{ url_for('rankings_page') }}" class="hs-nav-link {% if active_page == 'rankings' %}active{% endif %}">
+                <i class="bi bi-trophy-fill"></i>
+                <span>Candidate Ranking</span>
+            </a>
+            <a href="{{ url_for('reports_page') }}" class="hs-nav-link {% if active_page == 'reports' %}active{% endif %}">
+                <i class="bi bi-bar-chart-line-fill"></i>
+                <span>Reports & Export</span>
+            </a>
+        </nav>
+
+        <div class="hs-sidebar-footer">
+            <div class="hs-formula-pill">
+                <i class="bi bi-shield-check"></i>
+                <span>Explainable & Fair AI</span>
+            </div>
+            <p class="mb-2">
+                Score = <strong class="text-white">{{ similarity_weight_pct }}%</strong> Text Similarity +
+                <strong class="text-white">{{ skill_weight_pct }}%</strong> Skill Coverage.
+            </p>
+            <p style="font-size:0.7rem; opacity:0.85;">
+                Protected personal traits are excluded from TF-IDF ranking.
+            </p>
+        </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="hs-main">
+        <!-- Top Navigation Bar -->
+        <header class="hs-topbar">
+            <div class="d-flex align-items-center gap-3 min-w-0">
+                <button type="button" id="hsSidebarToggle" class="btn btn-hs-outline d-lg-none px-2 py-1" aria-label="Toggle Menu">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
+                <div class="min-w-0">
+                    <h1 class="hs-page-title text-truncate">{% block page_title %}HR Dashboard{% endblock %}</h1>
+                    <p class="hs-page-subtitle text-truncate">{% block page_subtitle %}{{ app_subtitle }}{% endblock %}</p>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <!-- Light / Dark / System Theme Switcher -->
+                <div class="hs-theme-switcher" role="group" aria-label="Theme switcher">
+                    <button type="button" class="hs-theme-btn" data-theme-option="light" title="Light theme" aria-label="Light theme">
+                        <i class="bi bi-sun-fill"></i>
+                    </button>
+                    <button type="button" class="hs-theme-btn" data-theme-option="dark" title="Dark theme" aria-label="Dark theme">
+                        <i class="bi bi-moon-stars-fill"></i>
+                    </button>
+                    <button type="button" class="hs-theme-btn" data-theme-option="system" title="System theme" aria-label="Follow system theme">
+                        <i class="bi bi-laptop"></i>
+                    </button>
+                </div>
+                {% block topbar_actions %}
+                <a href="{{ url_for('jobs_page') }}" class="btn btn-hs-outline d-none d-sm-inline-flex">
+                    <i class="bi bi-plus-circle"></i>
+                    <span>New Job</span>
+                </a>
+                <a href="{{ url_for('upload_page') }}" class="btn btn-hs-primary">
+                    <i class="bi bi-upload"></i>
+                    <span>Screen Resumes</span>
+                </a>
+                {% endblock %}
+            </div>
+        </header>
+
+        <!-- Page Body -->
+        <main class="hs-content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="mb-4 d-flex flex-column gap-2">
+                        {% for category, message in messages %}
+                            {% set bs_cat = category if category in ['success', 'danger', 'warning', 'info'] else 'info' %}
+                            {% set icon = {'success': 'bi-check-circle-fill', 'danger': 'bi-x-circle-fill', 'warning': 'bi-exclamation-triangle-fill', 'info': 'bi-info-circle-fill'}[bs_cat] %}
+                            <div class="alert alert-{{ bs_cat }} alert-dismissible fade show border-0 shadow-sm d-flex align-items-center gap-2 mb-0" role="alert" style="border-radius:12px;">
+                                <i class="bi {{ icon }} fs-5"></i>
+                                <div class="flex-grow-1 small fw-medium">{{ message }}</div>
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<!-- Bootstrap JS & Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

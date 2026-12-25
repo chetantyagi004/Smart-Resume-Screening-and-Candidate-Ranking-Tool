@@ -1,0 +1,412 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Comparison — {{ app_name }}{% endblock %}
+{% block page_title %}Reports, Analytics &amp; Comparison{% endblock %}
+{% block page_subtitle %}Ranking statistics, skill gap analysis, side-by-side comparison, and CSV export{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('export_csv', job_id=selected_job.id if selected_job else None) }}" class="btn btn-hs-primary">
+    <i class="bi bi-file-earmark-spreadsheet"></i>
+    <span>Export CSV Report</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Role Filter Bar -->
+<div class="hs-card hs-card-static mb-4">
+    <div class="hs-card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <form method="GET" action="{{ url_for('reports_page') }}" class="d-flex align-items-center gap-2 flex-wrap">
+            <label for="reportJobFilter" class="small fw-bold text-secondary mb-0">Scope Report to Job:</label>
+            <select id="reportJobFilter" name="job_id" class="form-select form-select-sm" style="min-width:250px;" onchange="this.form.submit()">
+                <option value="">All Job Descriptions</option>
+                {% for job in jobs %}
+                <option value="{{ job.id }}" {% if selected_job and selected_job.id == job.id %}selected{% endif %}>
+                    {{ job.title }} ({{ job.candidate_count }} candidates)
+                </option>
+                {% endfor %}
+            </select>
+        </form>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('export_csv', job_id=selected_job.id if selected_job else None) }}" class="btn btn-hs-soft btn-sm">
+                <i class="bi bi-download"></i> Download CSV
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Ranking Statistics KPI Strip -->
+<section class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="hs-kpi p-3">
+            <div class="small fw-semibold text-muted mb-1">Candidates</div>
+            <div class="fs-3 fw-extrabold text-dark">{{ stats.count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="hs-kpi p-3">
+            <div class="small fw-semibold text-muted mb-1">Mean Score</div>
+            <div class="fs-3 fw-extrabold text-success">{{ "%.1f"|format(stats.mean) }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="hs-kpi p-3">
+            <div class="small fw-semibold text-muted mb-1">Median</div>
+            <div class="fs-3 fw-extrabold text-dark">{{ "%.1f"|format(stats.median) }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="hs-kpi p-3">
+            <div class="small fw-semibold text-muted mb-1">Highest</div>
+            <div class="fs-3 fw-extrabold text-success">{{ "%.1f"|format(stats.max) }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="hs-kpi p-3">
+            <div class="small fw-semibold text-muted mb-1">Lowest</div>
+            <div class="fs-3 fw-extrabold text-secondary">{{ "%.1f"|format(stats.min) }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="hs-kpi p-3">
+            <div class="small fw-semibold text-muted mb-1">Std. Dev.</div>
+            <div class="fs-3 fw-extrabold text-dark">{{ "%.1f"|format(stats.std_dev) }}</div>
+        </div>
+    </div>
+</section>
+
+{% if candidates %}
+<!-- Analytics Charts -->
+<section class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-bar-chart-steps text-success"></i>
+                    Skill Gap Analysis (Matched vs. Not Detected)
+                </h2>
+                <span class="small text-muted">Top 10 required skills</span>
+            </div>
+            <div class="hs-card-body">
+                {% if stats.skill_gap_chart.labels %}
+                <div class="hs-chart-wrap">
+                    <canvas id="skillGapChart"></canvas>
+                </div>
+                {% else %}
+                <p class="small text-muted text-center py-5 mb-0">No required skill data available for this selection.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-pie-chart-fill text-success"></i>
+                    Candidate Pipeline Status
+                </h2>
+                <span class="small text-muted">Recruiter review stages</span>
+            </div>
+            <div class="hs-card-body">
+                <div class="hs-chart-wrap">
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Interactive Side-by-Side Candidate Comparison -->
+<section class="hs-card hs-card-static mb-4">
+    <div class="hs-card-header">
+        <div>
+            <h2 class="hs-card-title">
+                <i class="bi bi-layout-split text-success"></i>
+                Side-by-Side Candidate Comparison
+            </h2>
+            <p class="small text-muted mb-0">Select 2 to 4 candidates to compare scores, similarity, and skills side by side.</p>
+        </div>
+        <span class="hs-badge badge-tier-good" id="compareCountBadge">0 / 4 selected</span>
+    </div>
+    <div class="hs-card-body">
+        <div class="d-flex flex-wrap gap-2 mb-4" id="compareChipContainer">
+            {% for c in candidates %}
+            <label class="hs-compare-chip {% if c.id in default_compare_ids %}selected{% endif %}" data-cid="{{ c.id }}">
+                <input type="checkbox" class="d-none compare-checkbox" value="{{ c.id }}"
+                       {% if c.id in default_compare_ids %}checked{% endif %}>
+                <span class="hs-rank-badge {% if c.rank <= 3 %}rank-{{ c.rank }}{% endif %}" style="width:22px; height:22px; font-size:0.7rem;">{{ c.rank }}</span>
+                <span>{{ c.name }}</span>
+                <strong class="text-success">{{ "%.1f"|format(c.match_score) }}%</strong>
+            </label>
+            {% endfor %}
+        </div>
+
+        <div id="comparisonOutput">
+            <div class="text-center py-4 text-muted small">Loading comparison...</div>
+        </div>
+    </div>
+</section>
+
+<!-- Summary Table -->
+<section class="hs-card hs-card-static">
+    <div class="hs-card-header">
+        <h2 class="hs-card-title">
+            <i class="bi bi-table text-success"></i>
+            Exportable Ranking Summary
+        </h2>
+        <a href="{{ url_for('export_csv', job_id=selected_job.id if selected_job else None) }}" class="btn btn-hs-outline btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet"></i> Export CSV
+        </a>
+    </div>
+    <div class="table-responsive">
+        <table class="hs-table">
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Candidate</th>
+                    <th>Email</th>
+                    <th>Job Role</th>
+                    <th>Match %</th>
+                    <th>Similarity %</th>
+                    <th>Skill Cov %</th>
+                    <th>Matched</th>
+                    <th>Missing</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in candidates %}
+                <tr>
+                    <td><span class="fw-bold">#{{ c.rank }}</span></td>
+                    <td><a href="{{ url_for('candidate_detail', candidate_id=c.id) }}" class="fw-semibold text-dark text-decoration-none">{{ c.name }}</a></td>
+                    <td class="small text-muted">{{ c.email }}</td>
+                    <td class="small">{{ c.job_title }}</td>
+                    <td><strong class="text-success">{{ "%.2f"|format(c.match_score) }}%</strong></td>
+                    <td class="small font-mono">{{ "%.2f"|format(c.text_similarity) }}%</td>
+                    <td class="small font-mono">{{ "%.2f"|format(c.skill_coverage) }}%</td>
+                    <td class="small">{{ c.matched_skills|length }}</td>
+                    <td class="small">{{ c.missing_skills|length }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% else %}
+<div class="hs-card hs-card-static">
+    <div class="hs-empty-state py-5">
+        <div class="hs-empty-icon"><i class="bi bi-bar-chart-line"></i></div>
+        <h5 class="fw-bold text-dark">No reports to display yet</h5>
+        <p class="small mb-3">Screen PDF resumes first or load the sample demo dataset to unlock charts and comparisons.</p>
+        <div class="d-flex justify-content-center gap-2 flex-wrap">
+            <a href="{{ url_for('upload_page') }}" class="btn btn-hs-primary"><i class="bi bi-upload"></i> Upload Resumes</a>
+            <button type="button" data-load-demo class="btn btn-hs-soft"><i class="bi bi-magic"></i> Load Demo Dataset</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if candidates %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Skill Gap Grouped Bar Chart
+    const gapCtx = document.getElementById('skillGapChart');
+    if (gapCtx) {
+        const gapData = {{ stats.skill_gap_chart | tojson }};
+        new Chart(gapCtx, {
+            type: 'bar',
+            data: {
+                labels: gapData.labels,
+                datasets: [
+                    {
+                        label: 'Matched',
+                        data: gapData.matched,
+                        backgroundColor: '#16a34a',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Not Detected',
+                        data: gapData.missing,
+                        backgroundColor: '#fbbf24',
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { stepSize: 1, precision: 0 },
+                        grid: { color: '#eaf1ed' }
+                    },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    // 2. Pipeline Status Doughnut
+    const statusCtx = document.getElementById('statusChart');
+    if (statusCtx) {
+        const statusData = {{ stats.status_counts | tojson }};
+        const labels = Object.keys(statusData);
+        const values = Object.values(statusData);
+        new Chart(statusCtx, {
+            type: 'doughnut',
+            data: {
+                labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: ['#3b82f6', '#16a34a', '#0d9488', '#f59e0b', '#ef4444'],
+                    borderColor: '#fff',
+                    borderWidth: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } }
+                }
+            }
+        });
+    }
+
+    // 3. Interactive Candidate Comparison
+    const checkboxes = document.querySelectorAll('.compare-checkbox');
+    const countBadge = document.getElementById('compareCountBadge');
+    const outputEl = document.getElementById('comparisonOutput');
+    let compareChart = null;
+
+    const palette = [
+        { bg: 'rgba(22, 163, 74, 0.2)', border: '#16a34a' },
+        { bg: 'rgba(13, 148, 136, 0.2)', border: '#0d9488' },
+        { bg: 'rgba(245, 158, 11, 0.2)', border: '#d97706' },
+        { bg: 'rgba(59, 130, 246, 0.2)', border: '#2563eb' },
+    ];
+
+    function getSelectedIds() {
+        return Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
+    }
+
+    async function refreshComparison() {
+        const ids = getSelectedIds();
+        countBadge.textContent = `${ids.length} / 4 selected`;
+
+        if (ids.length === 0) {
+            outputEl.innerHTML = '<div class="text-center py-4 text-muted small">Select at least one candidate above to compare.</div>';
+            return;
+        }
+
+        const res = await fetch(`/api/compare?ids=${ids.join(',')}`);
+        const data = await res.json();
+        const cands = data.candidates || [];
+
+        if (cands.length === 0) {
+            outputEl.innerHTML = '<div class="text-center py-4 text-muted small">No candidates found.</div>';
+            return;
+        }
+
+        const colHeaders = cands.map(c => `
+            <th class="text-center" style="min-width:170px;">
+                <a href="${c.profile_url}" class="text-dark fw-bold text-decoration-none">${HireSmart.escapeHtml(c.name)}</a>
+                <div class="small text-muted fw-normal text-transform-none">${HireSmart.escapeHtml(c.job_title)}</div>
+            </th>
+        `).join('');
+
+        outputEl.innerHTML = `
+            <div class="row g-4 align-items-center mb-4">
+                <div class="col-lg-5">
+                    <div class="hs-chart-wrap">
+                        <canvas id="compareBarChart"></canvas>
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="table-responsive rounded-3 border hs-border-subtle">
+                        <table class="hs-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Metric</th>
+                                    ${colHeaders}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="fw-semibold small text-secondary">Final Match Score</td>
+                                    ${cands.map(c => `<td class="text-center"><strong class="fs-5 text-success">${c.match_score.toFixed(1)}%</strong></td>`).join('')}
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold small text-secondary">Text Similarity (60%)</td>
+                                    ${cands.map(c => `<td class="text-center font-mono small">${c.text_similarity.toFixed(1)}% <span class="text-muted">(${c.similarity_weighted.toFixed(1)})</span></td>`).join('')}
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold small text-secondary">Skill Coverage (40%)</td>
+                                    ${cands.map(c => `<td class="text-center font-mono small">${c.skill_coverage.toFixed(1)}% <span class="text-muted">(${c.skill_weighted.toFixed(1)})</span></td>`).join('')}
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold small text-secondary">Matched Skills</td>
+                                    ${cands.map(c => `<td class="text-center small">${c.matched_skills.length ? c.matched_skills.slice(0, 6).map(s => `<span class="hs-skill-pill hs-skill-matched">${HireSmart.escapeHtml(s)}</span>`).join('') + (c.matched_skills.length > 6 ? `<span class="hs-skill-pill hs-skill-extra">+${c.matched_skills.length - 6}</span>` : '') : '<span class="text-muted">None</span>'}</td>`).join('')}
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold small text-secondary">Not Detected</td>
+                                    ${cands.map(c => `<td class="text-center small">${c.missing_skills.length ? c.missing_skills.slice(0, 5).map(s => `<span class="hs-skill-pill hs-skill-missing">${HireSmart.escapeHtml(s)}</span>`).join('') + (c.missing_skills.length > 5 ? `<span class="hs-skill-pill hs-skill-extra">+${c.missing_skills.length - 5}</span>` : '') : '<span class="text-success fw-semibold">All covered</span>'}</td>`).join('')}
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold small text-secondary">Resume Length</td>
+                                    ${cands.map(c => `<td class="text-center small text-muted">${c.word_count} words</td>`).join('')}
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const canvas = document.getElementById('compareBarChart');
+        if (compareChart) compareChart.destroy();
+        compareChart = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: ['Final Match %', 'Text Similarity %', 'Skill Coverage %'],
+                datasets: cands.map((c, idx) => ({
+                    label: c.name,
+                    data: [c.match_score, c.text_similarity, c.skill_coverage],
+                    backgroundColor: palette[idx % palette.length].border,
+                    borderRadius: 6
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12 } }
+                },
+                scales: {
+                    y: { beginAtZero: true, max: 100, grid: { color: getComputedStyle(document.documentElement).getPropertyValue('--hs-chart-grid').trim() || '#eaf1ed' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    checkboxes.forEach(cb => {
+        cb.addEventListener('change', (e) => {
+            const selected = getSelectedIds();
+            if (selected.length > 4) {
+                cb.checked = false;
+                HireSmart.toast('You can compare up to 4 candidates at a time.', 'warning');
+                return;
+            }
+            const chip = cb.closest('.hs-compare-chip');
+            if (chip) chip.classList.toggle('selected', cb.checked);
+            refreshComparison();
+        });
+    });
+
+    refreshComparison();
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+{% block title %}{{ candidate.name }} — Candidate Profile{% endblock %}
+{% block page_title %}Candidate Profile{% endblock %}
+{% block page_subtitle %}Transparent AI match breakdown, skill gaps, and resume insights{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('rankings_page', job_id=candidate.job_id or None) }}" class="btn btn-hs-outline">
+    <i class="bi bi-arrow-left"></i> Back to Rankings
+</a>
+<a href="{{ url_for('download_candidate_resume', candidate_id=candidate.id, download=1) }}" class="btn btn-hs-primary">
+    <i class="bi bi-file-earmark-pdf"></i> Download PDF
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Profile Header Card -->
+<div class="hs-card hs-card-static mb-4">
+    <div class="hs-card-body">
+        <div class="row align-items-center g-3">
+            <div class="col-lg-7">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="hs-avatar" style="width:62px; height:62px; border-radius:16px; font-size:1.55rem;">
+                        {{ candidate.name[:1]|upper }}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <h2 class="h4 fw-bold text-dark mb-0">{{ candidate.name }}</h2>
+                            <span class="hs-badge {{ tier_badge_class(candidate.match_tier) }}">{{ candidate.match_tier }}</span>
+                            <span class="hs-badge {{ status_badge_class(candidate.status) }}">{{ candidate.status }}</span>
+                        </div>
+                        <div class="small text-secondary d-flex flex-wrap gap-3">
+                            <span><i class="bi bi-envelope me-1 text-success"></i>{{ candidate.email }}</span>
+                            <span><i class="bi bi-briefcase me-1 text-success"></i>{{ candidate.job_title }}</span>
+                            <span><i class="bi bi-calendar3 me-1 text-success"></i>{{ candidate.upload_date[:10] }}</span>
+                        </div>
+                        <div class="text-muted mt-1" style="font-size:0.78rem;">
+                            <i class="bi bi-file-earmark-pdf text-danger me-1"></i>{{ candidate.resume_filename }}
+                            &bull; {{ candidate.word_count }} words extracted
+                            &bull; Candidate ID <span class="font-mono">#{{ candidate.id }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5 text-lg-end">
+                <div class="d-inline-flex align-items-center gap-3 p-3 rounded-4 hs-soft-panel-accent">
+                    <div class="text-start">
+                        <div class="small text-muted fw-semibold">Cohort Rank</div>
+                        <div class="fs-4 fw-extrabold text-dark">#{{ rank }} <span class="fs-6 text-muted fw-normal">/ {{ cohort_size }}</span></div>
+                    </div>
+                    <div class="vr"></div>
+                    <div class="text-start">
+                        <div class="small text-muted fw-semibold">Final Match Score</div>
+                        <div class="fs-3 fw-extrabold text-success">{{ "%.2f"|format(candidate.match_score) }}%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Explainable Formula Breakdown -->
+<div class="hs-card hs-card-static mb-4">
+    <div class="hs-card-header">
+        <h2 class="hs-card-title">
+            <i class="bi bi-calculator-fill text-success"></i>
+            Explainable Scoring Formula Breakdown
+        </h2>
+        <span class="hs-badge badge-tier-strong">
+            <i class="bi bi-shield-check"></i> No Protected Traits Used
+        </span>
+    </div>
+    <div class="hs-card-body">
+        <div class="hs-formula-box mb-4">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-3">
+                    <div class="hs-formula-term">
+                        <div class="small fw-semibold text-muted mb-1">TF-IDF Cosine Similarity</div>
+                        <div class="fs-4 fw-bold text-dark">{{ "%.2f"|format(candidate.text_similarity) }}%</div>
+                        <div class="font-mono small text-success mt-1">&times; 0.60 = {{ "%.2f"|format(sim_weighted) }} pts</div>
+                    </div>
+                </div>
+                <div class="col-md-1 text-center fw-bold fs-4 text-success d-none d-md-block">+</div>
+                <div class="col-md-3">
+                    <div class="hs-formula-term">
+                        <div class="small fw-semibold text-muted mb-1">Required Skill Coverage</div>
+                        <div class="fs-4 fw-bold text-dark">{{ "%.2f"|format(candidate.skill_coverage) }}%</div>
+                        <div class="font-mono small text-success mt-1">&times; 0.40 = {{ "%.2f"|format(skill_weighted) }} pts</div>
+                    </div>
+                </div>
+                <div class="col-md-1 text-center fw-bold fs-4 text-success d-none d-md-block">=</div>
+                <div class="col-md-4">
+                    <div class="hs-formula-term final">
+                        <div class="small opacity-75 fw-semibold mb-1">Final Match Score</div>
+                        <div class="display-6 fw-extrabold mb-0">{{ "%.2f"|format(candidate.match_score) }}%</div>
+                        <div class="small opacity-75 font-mono mt-1">{{ "%.2f"|format(sim_weighted) }} + {{ "%.2f"|format(skill_weighted) }} = {{ "%.2f"|format(candidate.match_score) }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-6">
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold text-dark">Text Similarity (Weighted {{ similarity_weight_pct }}%)</span>
+                        <span class="font-mono">{{ "%.2f"|format(candidate.text_similarity) }}%</span>
+                    </div>
+                    <div class="hs-progress hs-progress-lg">
+                        <div class="hs-progress-bar" style="width: {{ candidate.text_similarity }}%;"></div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold text-dark">Skill Coverage (Weighted {{ skill_weight_pct }}%)</span>
+                        <span class="font-mono">{{ "%.2f"|format(candidate.skill_coverage) }}% ({{ candidate.matched_skills|length }} / {{ candidate.matched_skills|length + candidate.missing_skills|length }})</span>
+                    </div>
+                    <div class="hs-progress hs-progress-lg">
+                        <div class="hs-progress-bar teal" style="width: {{ candidate.skill_coverage }}%;"></div>
+                    </div>
+                </div>
+                <p class="small text-muted mb-0">
+                    <i class="bi bi-info-circle text-success me-1"></i>
+                    HireSmart AI excludes candidate name, email, phone, URLs, and demographic fields before TF-IDF vectorization to ensure fair, merit-based evaluation.
+                </p>
+            </div>
+            <div class="col-lg-6">
+                <div class="hs-chart-wrap-sm">
+                    <canvas id="contributionChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Skills Analysis & Key TF-IDF Terms -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-check-circle-fill text-success"></i>
+                    Matched Required Skills
+                </h2>
+                <span class="hs-badge badge-tier-strong">{{ candidate.matched_skills|length }}</span>
+            </div>
+            <div class="hs-card-body">
+                {% if matched_categorized %}
+                    {% for cat, skills_list in matched_categorized.items() %}
+                    <div class="mb-3">
+                        <div class="small fw-bold text-muted text-uppercase mb-1" style="font-size:0.7rem;">{{ cat }}</div>
+                        {% for sk in skills_list %}
+                        <span class="hs-skill-pill hs-skill-matched"><i class="bi bi-check2"></i>{{ sk }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="small text-muted mb-0">No required job skills were detected in this resume.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-exclamation-triangle-fill text-warning"></i>
+                    Skills Not Detected
+                </h2>
+                <span class="hs-badge badge-tier-fair">{{ candidate.missing_skills|length }}</span>
+            </div>
+            <div class="hs-card-body">
+                {% if candidate.missing_skills %}
+                    <div class="mb-3">
+                        {% for sk in candidate.missing_skills %}
+                        <span class="hs-skill-pill hs-skill-missing"><i class="bi bi-dash-circle"></i>{{ sk }}</span>
+                        {% endfor %}
+                    </div>
+                    <p class="small text-muted mb-0">
+                        Note: A skill listed as "not detected" means the term did not appear in the extracted PDF text — verify manually during screening.
+                    </p>
+                {% else %}
+                    <div class="alert alert-success border-0 small mb-0" style="border-radius:12px;">
+                        <i class="bi bi-patch-check-fill me-1"></i>
+                        Excellent! Every required skill from the job description was detected in this candidate's resume.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Additional Skills & Overlapping TF-IDF Terms -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-plus-circle-fill text-success"></i>
+                    Additional Skills Detected
+                </h2>
+                <span class="hs-badge badge-tier-good">{{ candidate.extra_skills|length }}</span>
+            </div>
+            <div class="hs-card-body">
+                {% if candidate.extra_skills %}
+                    {% for sk in candidate.extra_skills %}
+                    <span class="hs-skill-pill hs-skill-extra">{{ sk }}</span>
+                    {% endfor %}
+                {% else %}
+                    <p class="small text-muted mb-0">No extra technical skills detected beyond the job description.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-stars text-success"></i>
+                    Top Matching TF-IDF Terms
+                </h2>
+                <span class="small text-muted">Similarity drivers</span>
+            </div>
+            <div class="hs-card-body">
+                {% if candidate.top_matching_terms %}
+                <div class="d-flex flex-column gap-2">
+                    {% for item in candidate.top_matching_terms[:8] %}
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="small fw-semibold text-dark text-truncate" style="width:140px;">{{ item.term }}</span>
+                        <div class="hs-progress flex-grow-1">
+                            <div class="hs-progress-bar teal" style="width: {{ [item.contribution * 3, 100]|min }}%;"></div>
+                        </div>
+                        <span class="font-mono small text-muted text-end" style="width:46px;">{{ "%.1f"|format(item.contribution) }}%</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="small text-muted mb-0">No significant overlapping terms were found between this resume and the job description.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recruiter Review + Extracted Text Preview -->
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-journal-check text-success"></i>
+                    Recruiter Review
+                </h2>
+            </div>
+            <div class="hs-card-body">
+                <form method="POST" action="{{ url_for('update_candidate_review_route', candidate_id=candidate.id) }}">
+                    <div class="mb-3">
+                        <label for="statusSelect" class="form-label">Pipeline Stage</label>
+                        <select id="statusSelect" name="status" class="form-select">
+                            {% for st in review_statuses %}
+                            <option value="{{ st }}" {% if candidate.status == st %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="notesArea" class="form-label">Interview / Screening Notes</label>
+                        <textarea id="notesArea" name="notes" rows="5" class="form-control"
+                                  placeholder="Record objective interview feedback or follow-up actions...">{{ candidate.notes }}</textarea>
+                        <div class="form-text">Recruiter notes do not alter the AI matching score.</div>
+                    </div>
+                    <button type="submit" class="btn btn-hs-primary w-100 justify-content-center">
+                        <i class="bi bi-save"></i> Save Review
+                    </button>
+                </form>
+
+                <hr class="my-3">
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('download_candidate_resume', candidate_id=candidate.id) }}" target="_blank" class="btn btn-hs-outline btn-sm flex-grow-1 justify-content-center">
+                        <i class="bi bi-box-arrow-up-right"></i> View PDF
+                    </a>
+                    <form method="POST" action="{{ url_for('delete_candidate_route', candidate_id=candidate.id) }}"
+                          data-confirm="Delete candidate '{{ candidate.name }}' permanently?">
+                        <button type="submit" class="btn btn-hs-outline btn-sm text-danger">
+                            <i class="bi bi-trash"></i> Delete
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-file-text text-success"></i>
+                    Extracted Resume Text
+                </h2>
+                <ul class="nav nav-pills nav-sm" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#rawTextPane" type="button">Raw Extracted</button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#cleanTextPane" type="button">NLP Cleaned</button>
+                    </li>
+                </ul>
+            </div>
+            <div class="hs-card-body">
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="rawTextPane">
+                        <div class="hs-extracted-text">{{ candidate.extracted_text or 'No extracted text available.' }}</div>
+                    </div>
+                    <div class="tab-pane fade" id="cleanTextPane">
+                        <div class="small text-muted mb-2">
+                            Lowercased, stopword-filtered, special tech tokens normalized, and protected traits stripped before TF-IDF scoring:
+                        </div>
+                        <div class="hs-extracted-text font-mono">{{ candidate.cleaned_text or 'No cleaned text available.' }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const ctx = document.getElementById('contributionChart');
+    if (!ctx) return;
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Text Similarity (×0.60)', 'Skill Coverage (×0.40)', 'Final Match Score'],
+            datasets: [{
+                label: 'Score Points (out of 100)',
+                data: [
+                    {{ sim_weighted }},
+                    {{ skill_weighted }},
+                    {{ candidate.match_score }}
+                ],
+                backgroundColor: ['#22c55e', '#0d9488', '#0b2b21'],
+                borderRadius: 10,
+                maxBarThickness: 56
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100,
+                    grid: { color: '#eaf1ed' }
+                },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+});
+</script>
+{% endblock %}

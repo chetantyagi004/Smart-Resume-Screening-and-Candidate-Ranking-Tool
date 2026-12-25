@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Job Descriptions — {{ app_name }}{% endblock %}
+{% block page_title %}Job Description Studio{% endblock %}
+{% block page_subtitle %}Define job requirements and automatically extract technical skills for AI screening{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Left Column: Job Form -->
+    <div class="col-xl-7">
+        <div class="hs-card hs-card-static mb-4">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-briefcase-fill text-success"></i>
+                    {% if editing_job %}Edit Job Description{% else %}Create New Job Description{% endif %}
+                </h2>
+                {% if editing_job %}
+                <a href="{{ url_for('jobs_page') }}" class="btn btn-hs-outline btn-sm">Cancel Edit</a>
+                {% endif %}
+            </div>
+            <div class="hs-card-body">
+                <form method="POST" action="{% if editing_job %}{{ url_for('update_job_route', job_id=editing_job.id) }}{% else %}{{ url_for('create_job_route') }}{% endif %}" id="jobForm">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-7">
+                            <label for="jobTitle" class="form-label">Job Title <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="jobTitle" name="title"
+                                   placeholder="e.g., Senior Full-Stack Python Developer"
+                                   value="{{ editing_job.title if editing_job else '' }}" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="jobDepartment" class="form-label">Department / Team</label>
+                            <input type="text" class="form-control" id="jobDepartment" name="department"
+                                   placeholder="e.g., Engineering"
+                                   value="{{ editing_job.department if editing_job else '' }}">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <label for="jobDescription" class="form-label mb-0">Complete Job Description <span class="text-danger">*</span></label>
+                            <button type="button" id="extractSkillsBtn" class="btn btn-hs-soft btn-sm py-1 px-2">
+                                <i class="bi bi-magic"></i> Auto-Extract Skills
+                            </button>
+                        </div>
+                        <textarea class="form-control" id="jobDescription" name="description" rows="7"
+                                  placeholder="Paste the complete job description, responsibilities, and required technical qualifications..." required>{{ editing_job.description if editing_job else '' }}</textarea>
+                        <div class="form-text">
+                            Tip: Skills update automatically as you type or paste. Protected personal traits are ignored during matching.
+                        </div>
+                    </div>
+
+                    <!-- Extracted & Editable Required Skills -->
+                    <div class="mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <label class="form-label mb-0">
+                                Required Skills (<span id="skillCountLabel">{{ editing_job.required_skills|length if editing_job else 0 }}</span>)
+                            </label>
+                            <span class="small text-muted">Click a pill to remove</span>
+                        </div>
+                        <div id="skillPreviewBox" class="p-3 rounded-3 mb-2 hs-soft-panel" style="min-height:58px;">
+                            <span class="small text-muted" id="skillEmptyHint">Detected skills will appear here automatically.</span>
+                        </div>
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="customSkillInput" placeholder="Add a custom skill (e.g., FastAPI, LangChain) and press Enter">
+                            <button type="button" class="btn btn-hs-outline" id="addCustomSkillBtn">
+                                <i class="bi bi-plus-lg"></i> Add Skill
+                            </button>
+                        </div>
+                        <input type="hidden" name="required_skills" id="requiredSkillsHidden"
+                               value="{{ editing_job.required_skills|join(', ') if editing_job else '' }}">
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 pt-2">
+                        <button type="submit" class="btn btn-hs-primary px-4">
+                            <i class="bi bi-check2-circle"></i>
+                            {% if editing_job %}Save Changes &amp; Re-score{% else %}Save Job &amp; Upload Resumes{% endif %}
+                        </button>
+                        <button type="button" class="btn btn-hs-outline" id="clearJobFormBtn">
+                            <i class="bi bi-eraser"></i> Clear
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Quick-Start Templates -->
+        <div class="hs-card hs-card-static">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-lightning-charge-fill text-success"></i>
+                    Quick-Start Templates
+                </h2>
+                <span class="small text-muted">Click to populate</span>
+            </div>
+            <div class="hs-card-body">
+                <div class="row g-2">
+                    {% for tpl in job_templates %}
+                    <div class="col-md-6">
+                        <button type="button" class="hs-template-card h-100"
+                                data-tpl-title="{{ tpl.title }}"
+                                data-tpl-dept="{{ tpl.department }}"
+                                data-tpl-desc="{{ tpl.description }}">
+                            <div class="fw-bold text-dark small mb-1">{{ tpl.title }}</div>
+                            <div class="text-success fw-semibold" style="font-size:0.74rem;">{{ tpl.department }}</div>
+                        </button>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Saved Jobs -->
+    <div class="col-xl-5">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-collection-fill text-success"></i>
+                    Saved Job Descriptions
+                </h2>
+                <span class="hs-badge badge-tier-strong">{{ jobs|length }}</span>
+            </div>
+            <div class="hs-card-body d-flex flex-column gap-3">
+                {% if jobs %}
+                    {% for job in jobs %}
+                    <div class="hs-job-card">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div class="min-w-0">
+                                <h3 class="h6 fw-bold text-dark mb-0 text-truncate">{{ job.title }}</h3>
+                                <div class="small text-muted">
+                                    {{ job.department or 'General' }} &bull; Updated {{ job.updated_at[:10] }}
+                                </div>
+                            </div>
+                            <span class="hs-badge badge-tier-good flex-shrink-0">
+                                {{ job.candidate_count }} candidate(s)
+                            </span>
+                        </div>
+
+                        <p class="small text-secondary mb-2" style="display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
+                            {{ job.description }}
+                        </p>
+
+                        <div class="mb-3">
+                            {% for skill in job.required_skills[:8] %}
+                            <span class="hs-skill-pill hs-skill-matched">{{ skill }}</span>
+                            {% endfor %}
+                            {% if job.required_skills|length > 8 %}
+                            <span class="hs-skill-pill hs-skill-extra">+{{ job.required_skills|length - 8 }} more</span>
+                            {% elif job.required_skills|length == 0 %}
+                            <span class="small text-warning">No skills detected — edit to add.</span>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top hs-border-subtle">
+                            <div class="small text-muted">
+                                Avg: <strong class="text-dark">{{ "%.1f"|format(job.avg_score) }}%</strong>
+                            </div>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <a href="{{ url_for('upload_page', job_id=job.id) }}" class="btn btn-hs-primary btn-sm py-1 px-2">
+                                    <i class="bi bi-upload"></i> Screen
+                                </a>
+                                <a href="{{ url_for('rankings_page', job_id=job.id) }}" class="btn btn-hs-soft btn-sm py-1 px-2">
+                                    <i class="bi bi-trophy"></i> Ranks
+                                </a>
+                                <a href="{{ url_for('jobs_page', edit=job.id) }}" class="btn btn-hs-outline btn-sm py-1 px-2" title="Edit job">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <form method="POST" action="{{ url_for('delete_job_route', job_id=job.id) }}"
+                                      data-confirm="Delete '{{ job.title }}'? Linked candidate records will remain unless removed.">
+                                    <button type="submit" class="btn btn-hs-outline btn-sm py-1 px-2 text-danger" title="Delete job">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="hs-empty-state py-5">
+                        <div class="hs-empty-icon"><i class="bi bi-briefcase"></i></div>
+                        <p class="fw-semibold text-dark mb-1">No job descriptions yet</p>
+                        <p class="small mb-0">Fill out the form or pick a quick-start template to begin screening.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const descEl = document.getElementById('jobDescription');
+    const titleEl = document.getElementById('jobTitle');
+    const deptEl = document.getElementById('jobDepartment');
+    const hiddenEl = document.getElementById('requiredSkillsHidden');
+    const previewBox = document.getElementById('skillPreviewBox');
+    const countLabel = document.getElementById('skillCountLabel');
+    const customInput = document.getElementById('customSkillInput');
+    const addBtn = document.getElementById('addCustomSkillBtn');
+    const extractBtn = document.getElementById('extractSkillsBtn');
+    const clearBtn = document.getElementById('clearJobFormBtn');
+
+    let skills = hiddenEl.value
+        ? hiddenEl.value.split(',').map(s => s.trim()).filter(Boolean)
+        : [];
+    let debounceTimer = null;
+
+    function renderSkills() {
+        hiddenEl.value = skills.join(', ');
+        countLabel.textContent = skills.length;
+        if (skills.length === 0) {
+            previewBox.innerHTML = '<span class="small text-muted">Detected skills will appear here automatically.</span>';
+            return;
+        }
+        previewBox.innerHTML = skills.map((sk, idx) => `
+            <span class="hs-skill-pill hs-skill-matched hs-skill-removable" data-remove-idx="${idx}" title="Click to remove">
+                <i class="bi bi-check2"></i>
+                ${HireSmart.escapeHtml(sk)}
+                <i class="bi bi-x ms-1 opacity-75"></i>
+            </span>
+        `).join('');
+
+        previewBox.querySelectorAll('[data-remove-idx]').forEach(pill => {
+            pill.addEventListener('click', () => {
+                const i = Number(pill.getAttribute('data-remove-idx'));
+                skills.splice(i, 1);
+                renderSkills();
+            });
+        });
+    }
+
+    async function extractSkillsFromServer(showFeedback = false) {
+        const text = descEl.value.trim();
+        if (text.length < 5) {
+            if (showFeedback) HireSmart.toast('Paste a job description first.', 'warning');
+            return;
+        }
+        try {
+            const res = await fetch('/api/extract-skills', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ description: text })
+            });
+            const data = await res.json();
+            skills = data.skills || [];
+            renderSkills();
+            if (showFeedback) {
+                HireSmart.toast(`Extracted ${skills.length} skill(s) from description.`, skills.length ? 'success' : 'warning');
+            }
+        } catch (err) {
+            if (showFeedback) HireSmart.toast('Failed to extract skills.', 'danger');
+        }
+    }
+
+    function addCustomSkill() {
+        const val = customInput.value.trim();
+        if (!val) return;
+        val.split(',').map(s => s.trim()).filter(Boolean).forEach(item => {
+            if (!skills.some(s => s.toLowerCase() === item.toLowerCase())) {
+                skills.push(item);
+            }
+        });
+        customInput.value = '';
+        renderSkills();
+    }
+
+    extractBtn.addEventListener('click', () => extractSkillsFromServer(true));
+    addBtn.addEventListener('click', addCustomSkill);
+    customInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            addCustomSkill();
+        }
+    });
+
+    descEl.addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => extractSkillsFromServer(false), 550);
+    });
+
+    clearBtn.addEventListener('click', () => {
+        titleEl.value = '';
+        deptEl.value = '';
+        descEl.value = '';
+        skills = [];
+        renderSkills();
+    });
+
+    document.querySelectorAll('[data-tpl-title]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            titleEl.value = btn.getAttribute('data-tpl-title');
+            deptEl.value = btn.getAttribute('data-tpl-dept');
+            descEl.value = btn.getAttribute('data-tpl-desc');
+            extractSkillsFromServer(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    });
+
+    renderSkills();
+});
+</script>
+{% endblock %}
