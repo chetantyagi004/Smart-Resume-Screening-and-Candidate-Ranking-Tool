@@ -44,7 +44,12 @@ from services.pdf_parser import (
     extract_text_from_pdf,
     validate_pdf_stream,
 )
-from services.scorer import score_candidates_against_job
+from services.scorer import (
+    classify_ats_grade,
+    compute_ats_score,
+    compute_profile_breakdown,
+    score_candidates_against_job,
+)
 
 # Built-in sample Job Description templates for one-click HR setup
 JOB_TEMPLATES: list[dict[str, Any]] = [
@@ -151,6 +156,42 @@ def _rescore_job_cohort(app: Flask, job_id: int) -> int:
     return len(candidates)
 
 
+def _backfill_missing_ats_and_pillars(app: Flask) -> None:
+    """Populate ATS & pillar metrics for legacy candidate rows saved before schema upgrade."""
+    db_path = app.config["DATABASE_PATH"]
+    candidates = db.list_candidates(db_path)
+    for c in candidates:
+        if c.get("ats_breakdown") and c.get("profile_breakdown"):
+            continue
+        raw_text = c.get("extracted_text", "")
+        sim = float(c.get("text_similarity", 0.0))
+        cov = float(c.get("skill_coverage", 0.0))
+        ats_info = compute_ats_score(raw_text, sim, cov, word_count=c.get("word_count"))
+        pillar_info = compute_profile_breakdown(
+            raw_text,
+            c.get("matched_skills", []),
+            c.get("extra_skills", []),
+            cov,
+        )
+        db.update_candidate_scores(
+            db_path,
+            c["id"],
+            {
+                "match_score": c["match_score"],
+                "text_similarity": sim,
+                "skill_coverage": cov,
+                "ats_score": ats_info["ats_score"],
+                "ats_breakdown": ats_info,
+                "profile_breakdown": pillar_info,
+                "matched_skills": c.get("matched_skills", []),
+                "missing_skills": c.get("missing_skills", []),
+                "extra_skills": c.get("extra_skills", []),
+                "top_matching_terms": c.get("top_matching_terms", []),
+                "match_tier": c.get("match_tier", "Low Match"),
+            },
+        )
+
+
 def _build_report_stats(candidates: list[dict[str, Any]]) -> dict[str, Any]:
     """Compute descriptive statistics and skill gap aggregations for the Reports view."""
     if not candidates:
@@ -161,8 +202,17 @@ def _build_report_stats(candidates: list[dict[str, Any]]) -> dict[str, Any]:
             "min": 0.0,
             "max": 0.0,
             "std_dev": 0.0,
+            "avg_ats": 0.0,
             "avg_similarity": 0.0,
             "avg_skill_coverage": 0.0,
+            "pillar_summary": {
+                "technical": 0.0,
+                "communication": 0.0,
+                "experience": 0.0,
+                "technical_pct": 0.0,
+                "communication_pct": 0.0,
+                "experience_pct": 0.0,
+            },
             "tier_counts": {
                 "Strong Match": 0,
                 "Good Match": 0,
@@ -176,8 +226,27 @@ def _build_report_stats(candidates: list[dict[str, Any]]) -> dict[str, Any]:
         }
 
     scores = [float(c["match_score"]) for c in candidates]
+    ats_scores = [float(c.get("ats_score", 0.0)) for c in candidates]
     sims = [float(c["text_similarity"]) for c in candidates]
     covs = [float(c["skill_coverage"]) for c in candidates]
+
+    tech_vals, comm_vals, exp_vals = [], [], []
+    for c in candidates:
+        pd = c.get("profile_breakdown") or {}
+        if pd:
+            tech_vals.append(float(pd.get("technical", 0.0)))
+            comm_vals.append(float(pd.get("communication", 0.0)))
+            exp_vals.append(float(pd.get("experience", 0.0)))
+    avg_tech = round(statistics.mean(tech_vals), 1) if tech_vals else 0.0
+    avg_comm = round(statistics.mean(comm_vals), 1) if comm_vals else 0.0
+    avg_exp = round(statistics.mean(exp_vals), 1) if exp_vals else 0.0
+    ptotal = avg_tech + avg_comm + avg_exp
+    if ptotal > 0:
+        t_pct = round((avg_tech / ptotal) * 100.0, 1)
+        c_pct = round((avg_comm / ptotal) * 100.0, 1)
+        e_pct = round(max(0.0, 100.0 - t_pct - c_pct), 1)
+    else:
+        t_pct = c_pct = e_pct = 0.0
 
     tier_counts = {
         "Strong Match": 0,
@@ -211,8 +280,17 @@ def _build_report_stats(candidates: list[dict[str, Any]]) -> dict[str, Any]:
         "min": round(min(scores), 2),
         "max": round(max(scores), 2),
         "std_dev": round(statistics.stdev(scores), 2) if len(scores) > 1 else 0.0,
+        "avg_ats": round(statistics.mean(ats_scores), 2),
         "avg_similarity": round(statistics.mean(sims), 2),
         "avg_skill_coverage": round(statistics.mean(covs), 2),
+        "pillar_summary": {
+            "technical": avg_tech,
+            "communication": avg_comm,
+            "experience": avg_exp,
+            "technical_pct": t_pct,
+            "communication_pct": c_pct,
+            "experience_pct": e_pct,
+        },
         "tier_counts": tier_counts,
         "status_counts": status_counts,
         "top_matched_skills": {
@@ -264,6 +342,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     Path(app.config["DATABASE_PATH"]).parent.mkdir(parents=True, exist_ok=True)
     Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)
     db.init_db(app.config["DATABASE_PATH"])
+    _backfill_missing_ats_and_pillars(app)
 
     # Make helpers available across all Jinja templates
     @app.context_processor
@@ -277,6 +356,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             "nav_job_count": len(jobs),
             "tier_badge_class": _tier_badge_class,
             "status_badge_class": _status_badge_class,
+            "classify_ats_grade": classify_ats_grade,
             "review_statuses": VALID_REVIEW_STATUSES,
         }
 
@@ -529,6 +609,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                             "email": cand["email"],
                             "filename": cand["resume_filename"],
                             "match_score": cand["match_score"],
+                            "ats_score": cand.get("ats_score", 0.0),
                             "text_similarity": cand["text_similarity"],
                             "skill_coverage": cand["skill_coverage"],
                             "match_tier": cand["match_tier"],
@@ -627,6 +708,18 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
         sim_weighted = round(Config.TEXT_SIMILARITY_WEIGHT * float(candidate["text_similarity"]), 2)
         skill_weighted = round(Config.SKILL_COVERAGE_WEIGHT * float(candidate["skill_coverage"]), 2)
+        ats_breakdown = candidate.get("ats_breakdown") or compute_ats_score(
+            candidate.get("extracted_text", ""),
+            float(candidate["text_similarity"]),
+            float(candidate["skill_coverage"]),
+            word_count=candidate.get("word_count"),
+        )
+        profile_breakdown = candidate.get("profile_breakdown") or compute_profile_breakdown(
+            candidate.get("extracted_text", ""),
+            candidate.get("matched_skills", []),
+            candidate.get("extra_skills", []),
+            float(candidate["skill_coverage"]),
+        )
 
         return render_template(
             "candidate_detail.html",
@@ -636,6 +729,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             cohort_size=len(cohort),
             sim_weighted=sim_weighted,
             skill_weighted=skill_weighted,
+            ats_breakdown=ats_breakdown,
+            profile_breakdown=profile_breakdown,
             matched_categorized=categorize_skills(candidate["matched_skills"]),
             extra_categorized=categorize_skills(candidate["extra_skills"]),
             active_page="rankings",
@@ -751,8 +846,12 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 "Resume Filename",
                 "Job Title",
                 "Final Match Score (%)",
+                "ATS Score (%)",
                 "Text Similarity (%)",
                 "Skill Coverage (%)",
+                "Technical Score",
+                "Communication Score",
+                "Experience Score",
                 "Match Tier",
                 "Matched Skills",
                 "Missing Skills",
@@ -762,6 +861,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         )
 
         for idx, c in enumerate(candidates, start=1):
+            pb = c.get("profile_breakdown") or {}
             writer.writerow(
                 [
                     idx,
@@ -771,8 +871,12 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     _sanitize_csv_cell(c["resume_filename"]),
                     _sanitize_csv_cell(c["job_title"]),
                     f"{float(c['match_score']):.2f}",
+                    f"{float(c.get('ats_score', 0.0)):.2f}",
                     f"{float(c['text_similarity']):.2f}",
                     f"{float(c['skill_coverage']):.2f}",
+                    f"{float(pb.get('technical', 0.0)):.1f}",
+                    f"{float(pb.get('communication', 0.0)):.1f}",
+                    f"{float(pb.get('experience', 0.0)):.1f}",
                     _sanitize_csv_cell(c["match_tier"]),
                     _sanitize_csv_cell(", ".join(c["matched_skills"])),
                     _sanitize_csv_cell(", ".join(c["missing_skills"])),
@@ -845,8 +949,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     "job_title": c["job_title"],
                     "resume_filename": c["resume_filename"],
                     "match_score": c["match_score"],
+                    "ats_score": c.get("ats_score", 0.0),
+                    "ats_grade": classify_ats_grade(float(c.get("ats_score", 0.0))),
                     "text_similarity": c["text_similarity"],
                     "skill_coverage": c["skill_coverage"],
+                    "profile_breakdown": c.get("profile_breakdown", {}),
                     "similarity_weighted": round(Config.TEXT_SIMILARITY_WEIGHT * float(c["text_similarity"]), 2),
                     "skill_weighted": round(Config.SKILL_COVERAGE_WEIGHT * float(c["skill_coverage"]), 2),
                     "matched_skills": c["matched_skills"],

@@ -27,7 +27,13 @@ from services.nlp_processor import (
     extract_skills,
 )
 from services.pdf_parser import PDFProcessingError, extract_text_from_pdf, validate_pdf_stream
-from services.scorer import classify_match_tier, score_candidates_against_job
+from services.scorer import (
+    classify_ats_grade,
+    classify_match_tier,
+    compute_ats_score,
+    compute_profile_breakdown,
+    score_candidates_against_job,
+)
 
 
 def make_pdf_bytes(text: str) -> bytes:
@@ -102,6 +108,45 @@ class HireSmartNLPAndScorerTests(unittest.TestCase):
         self.assertEqual(classify_match_tier(60.0), "Good Match")
         self.assertEqual(classify_match_tier(40.0), "Fair Match")
         self.assertEqual(classify_match_tier(15.0), "Low Match")
+
+        # Verify ATS score & Technical/Communication/Experience pillar breakdown
+        self.assertIn("ats_score", strong)
+        self.assertGreater(strong["ats_score"], weak["ats_score"])
+        self.assertGreaterEqual(strong["ats_score"], 0.0)
+        self.assertLessEqual(strong["ats_score"], 100.0)
+        pb = strong["profile_breakdown"]
+        self.assertIn("technical_pct", pb)
+        self.assertIn("communication_pct", pb)
+        self.assertIn("experience_pct", pb)
+        self.assertAlmostEqual(
+            pb["technical_pct"] + pb["communication_pct"] + pb["experience_pct"],
+            100.0,
+            delta=0.2,
+        )
+
+    def test_ats_score_and_pillar_details(self):
+        rich_resume = (
+            "Aarav Mehta\naarav@techmail.io | +1-555-234-8910 | linkedin.com/in/aarav\n"
+            "SUMMARY\nSenior developer with 6 years of experience.\n"
+            "SKILLS\nPython, Flask, Docker, SQL, Communication, Leadership, Agile\n"
+            "EXPERIENCE\n2020 - Present\n- Built REST APIs improving speed by 40%.\n"
+            "- Collaborated with stakeholders and mentored junior engineers.\n"
+            "PROJECTS\nSmart Resume Screener\nEDUCATION\nB.Tech Computer Science\n"
+        )
+        ats = compute_ats_score(rich_resume, text_similarity=65.0, skill_coverage=85.0)
+        self.assertGreaterEqual(ats["ats_score"], 75.0)
+        self.assertEqual(classify_ats_grade(85.0), "ATS Ready")
+        self.assertEqual(len(ats["found_sections"]), 5)
+        pb = compute_profile_breakdown(
+            rich_resume,
+            ["Python", "Flask", "Docker", "SQL", "Communication", "Leadership", "Agile"],
+            [],
+            85.0,
+        )
+        self.assertGreater(pb["technical"], 0)
+        self.assertGreater(pb["communication"], 0)
+        self.assertGreater(pb["experience"], 0)
+        self.assertGreaterEqual(pb["estimated_years"], 5.0)
 
 
 class HireSmartPDFParserTests(unittest.TestCase):
@@ -233,6 +278,9 @@ class HireSmartEndToEndTests(unittest.TestCase):
         res = self.client.get(f"/candidates/{top['id']}")
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"Explainable Scoring Formula Breakdown", res.data)
+        self.assertIn(b"Candidate Score Flow Chart", res.data)
+        self.assertIn(b"ATS Readiness Score Breakdown", res.data)
+        self.assertIn(b"candidatePillarPie", res.data)
 
         res = self.client.post(
             f"/candidates/{top['id']}/review",
@@ -264,6 +312,8 @@ class HireSmartEndToEndTests(unittest.TestCase):
         self.assertIn("Candidate ID", csv_text)
         self.assertIn("Aarav Mehta", csv_text)
         self.assertIn("Final Match Score (%)", csv_text)
+        self.assertIn("ATS Score (%)", csv_text)
+        self.assertIn("Technical Score", csv_text)
 
         # 10. Dashboard KPIs reflect 4 uploaded (2 valid + 2 rejected) and 2 analyzed
         metrics = db.get_dashboard_metrics(self.app.config["DATABASE_PATH"])

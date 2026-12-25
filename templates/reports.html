@@ -67,8 +67,8 @@
     </div>
     <div class="col-6 col-md-4 col-xl-2">
         <div class="hs-kpi p-3">
-            <div class="small fw-semibold text-muted mb-1">Std. Dev.</div>
-            <div class="fs-3 fw-extrabold text-dark">{{ "%.1f"|format(stats.std_dev) }}</div>
+            <div class="small fw-semibold text-muted mb-1">Avg ATS Score</div>
+            <div class="fs-3 fw-extrabold" style="color:var(--hs-teal);">{{ "%.1f"|format(stats.avg_ats) }}%</div>
         </div>
     </div>
 </section>
@@ -76,14 +76,14 @@
 {% if candidates %}
 <!-- Analytics Charts -->
 <section class="row g-4 mb-4">
-    <div class="col-lg-7">
+    <div class="col-lg-5">
         <div class="hs-card hs-card-static h-100">
             <div class="hs-card-header">
                 <h2 class="hs-card-title">
                     <i class="bi bi-bar-chart-steps text-success"></i>
-                    Skill Gap Analysis (Matched vs. Not Detected)
+                    Skill Gap Analysis
                 </h2>
-                <span class="small text-muted">Top 10 required skills</span>
+                <span class="small text-muted">Top 10 skills</span>
             </div>
             <div class="hs-card-body">
                 {% if stats.skill_gap_chart.labels %}
@@ -96,14 +96,34 @@
             </div>
         </div>
     </div>
-    <div class="col-lg-5">
+    <div class="col-lg-4">
         <div class="hs-card hs-card-static h-100">
             <div class="hs-card-header">
                 <h2 class="hs-card-title">
                     <i class="bi bi-pie-chart-fill text-success"></i>
-                    Candidate Pipeline Status
+                    Technical / Comm / Experience
                 </h2>
-                <span class="small text-muted">Recruiter review stages</span>
+                <span class="small text-muted">Avg profile pie</span>
+            </div>
+            <div class="hs-card-body d-flex flex-column justify-content-center">
+                <div class="hs-chart-wrap-sm mb-3">
+                    <canvas id="reportPillarPie"></canvas>
+                </div>
+                <div class="row g-2 text-center small">
+                    <div class="col-4"><div class="p-2 rounded-3 hs-tier-box-strong"><strong>{{ "%.1f"|format(stats.pillar_summary.technical_pct) }}%</strong><div style="font-size:0.7rem;">Technical</div></div></div>
+                    <div class="col-4"><div class="p-2 rounded-3 hs-tier-box-good"><strong>{{ "%.1f"|format(stats.pillar_summary.communication_pct) }}%</strong><div style="font-size:0.7rem;">Comm.</div></div></div>
+                    <div class="col-4"><div class="p-2 rounded-3 hs-tier-box-fair"><strong>{{ "%.1f"|format(stats.pillar_summary.experience_pct) }}%</strong><div style="font-size:0.7rem;">Experience</div></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-circle-half text-success"></i>
+                    Pipeline Status
+                </h2>
             </div>
             <div class="hs-card-body">
                 <div class="hs-chart-wrap">
@@ -165,6 +185,7 @@
                     <th>Email</th>
                     <th>Job Role</th>
                     <th>Match %</th>
+                    <th>ATS %</th>
                     <th>Similarity %</th>
                     <th>Skill Cov %</th>
                     <th>Matched</th>
@@ -179,6 +200,7 @@
                     <td class="small text-muted">{{ c.email }}</td>
                     <td class="small">{{ c.job_title }}</td>
                     <td><strong class="text-success">{{ "%.2f"|format(c.match_score) }}%</strong></td>
+                    <td><span class="hs-ats-pill">{{ "%.1f"|format(c.ats_score or 0) }}%</span></td>
                     <td class="small font-mono">{{ "%.2f"|format(c.text_similarity) }}%</td>
                     <td class="small font-mono">{{ "%.2f"|format(c.skill_coverage) }}%</td>
                     <td class="small">{{ c.matched_skills|length }}</td>
@@ -246,7 +268,41 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 2. Pipeline Status Doughnut
+    // 2. Technical / Communication / Experience Pie Chart
+    const reportPillarCtx = document.getElementById('reportPillarPie');
+    if (reportPillarCtx) {
+        const ps = {{ stats.pillar_summary | tojson }};
+        new Chart(reportPillarCtx, {
+            type: 'pie',
+            data: {
+                labels: ['Technical', 'Communication', 'Experience'],
+                datasets: [{
+                    data: [ps.technical, ps.communication, ps.experience],
+                    backgroundColor: ['#16a34a', '#0d9488', '#f59e0b'],
+                    borderColor: getComputedStyle(document.documentElement).getPropertyValue('--hs-chart-slice-border').trim() || '#ffffff',
+                    borderWidth: 3,
+                    hoverOffset: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const pcts = [ps.technical_pct, ps.communication_pct, ps.experience_pct];
+                                return ` ${ctx.label}: ${ctx.raw}/100 (${pcts[ctx.dataIndex]}% share)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 3. Pipeline Status Doughnut
     const statusCtx = document.getElementById('statusChart');
     if (statusCtx) {
         const statusData = {{ stats.status_counts | tojson }};
@@ -338,6 +394,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                     ${cands.map(c => `<td class="text-center"><strong class="fs-5 text-success">${c.match_score.toFixed(1)}%</strong></td>`).join('')}
                                 </tr>
                                 <tr>
+                                    <td class="fw-semibold small text-secondary">ATS Score</td>
+                                    ${cands.map(c => `<td class="text-center"><span class="hs-ats-pill">${(c.ats_score || 0).toFixed(1)}%</span></td>`).join('')}
+                                </tr>
+                                <tr>
                                     <td class="fw-semibold small text-secondary">Text Similarity (60%)</td>
                                     ${cands.map(c => `<td class="text-center font-mono small">${c.text_similarity.toFixed(1)}% <span class="text-muted">(${c.similarity_weighted.toFixed(1)})</span></td>`).join('')}
                                 </tr>
@@ -369,10 +429,10 @@ document.addEventListener('DOMContentLoaded', () => {
         compareChart = new Chart(canvas, {
             type: 'bar',
             data: {
-                labels: ['Final Match %', 'Text Similarity %', 'Skill Coverage %'],
+                labels: ['Final Match %', 'ATS %', 'Similarity %', 'Skills %'],
                 datasets: cands.map((c, idx) => ({
                     label: c.name,
-                    data: [c.match_score, c.text_similarity, c.skill_coverage],
+                    data: [c.match_score, c.ats_score || 0, c.text_similarity, c.skill_coverage],
                     backgroundColor: palette[idx % palette.length].border,
                     borderRadius: 6
                 }))

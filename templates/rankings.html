@@ -49,6 +49,7 @@
                 <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="score_desc" {% if filters.sort == 'score_desc' %}selected{% endif %}>Score (High → Low)</option>
                     <option value="score_asc" {% if filters.sort == 'score_asc' %}selected{% endif %}>Score (Low → High)</option>
+                    <option value="ats_desc" {% if filters.sort == 'ats_desc' %}selected{% endif %}>ATS Score (High → Low)</option>
                     <option value="skill_desc" {% if filters.sort == 'skill_desc' %}selected{% endif %}>Skill Coverage</option>
                     <option value="similarity_desc" {% if filters.sort == 'similarity_desc' %}selected{% endif %}>Text Similarity</option>
                     <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest Uploaded</option>
@@ -117,6 +118,7 @@
                     <th>Candidate</th>
                     <th>Role</th>
                     <th>Final Match Score</th>
+                    <th>ATS Score</th>
                     <th>Score Breakdown</th>
                     <th>Matched Skills</th>
                     <th>Not Detected</th>
@@ -156,6 +158,10 @@
                             {% set bar_cls = '' if c.match_score >= 75 else ('teal' if c.match_score >= 50 else ('amber' if c.match_score >= 30 else 'low')) %}
                             <div class="hs-progress-bar {{ bar_cls }}" style="width: {{ c.match_score }}%;"></div>
                         </div>
+                    </td>
+                    <td style="min-width:110px;">
+                        <span class="hs-ats-pill mb-1">{{ "%.1f"|format(c.ats_score or 0) }}%</span>
+                        <div class="text-muted" style="font-size:0.71rem;">{{ classify_ats_grade(c.ats_score or 0) }}</div>
                     </td>
                     <td style="min-width:140px;">
                         <div class="small font-mono text-secondary">

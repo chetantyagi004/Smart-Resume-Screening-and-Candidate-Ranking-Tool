@@ -55,6 +55,9 @@ def init_db(db_path: Path | str) -> None:
                 match_score REAL NOT NULL DEFAULT 0.0,
                 text_similarity REAL NOT NULL DEFAULT 0.0,
                 skill_coverage REAL NOT NULL DEFAULT 0.0,
+                ats_score REAL NOT NULL DEFAULT 0.0,
+                ats_breakdown TEXT NOT NULL DEFAULT '{}',
+                profile_breakdown TEXT NOT NULL DEFAULT '{}',
                 matched_skills TEXT NOT NULL DEFAULT '[]',
                 missing_skills TEXT NOT NULL DEFAULT '[]',
                 extra_skills TEXT NOT NULL DEFAULT '[]',
@@ -87,6 +90,16 @@ def init_db(db_path: Path | str) -> None:
                 ON upload_events(status);
             """
         )
+        # Lightweight forward-compatible schema migration for existing DB files
+        existing_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(candidates)").fetchall()
+        }
+        if "ats_score" not in existing_cols:
+            conn.execute("ALTER TABLE candidates ADD COLUMN ats_score REAL NOT NULL DEFAULT 0.0")
+        if "ats_breakdown" not in existing_cols:
+            conn.execute("ALTER TABLE candidates ADD COLUMN ats_breakdown TEXT NOT NULL DEFAULT '{}'")
+        if "profile_breakdown" not in existing_cols:
+            conn.execute("ALTER TABLE candidates ADD COLUMN profile_breakdown TEXT NOT NULL DEFAULT '{}'")
         conn.commit()
 
 
@@ -99,6 +112,17 @@ def _safe_json_loads(raw: str | None) -> list[Any]:
         return parsed if isinstance(parsed, list) else []
     except (TypeError, json.JSONDecodeError):
         return []
+
+
+def _safe_json_dict(raw: str | None) -> dict[str, Any]:
+    """Decode JSON dict safely, returning an empty dict on invalid data."""
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except (TypeError, json.JSONDecodeError):
+        return {}
 
 
 def _deserialize_job(row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -118,6 +142,8 @@ def _deserialize_candidate(row: sqlite3.Row | None) -> dict[str, Any] | None:
     data["missing_skills"] = _safe_json_loads(data.get("missing_skills"))
     data["extra_skills"] = _safe_json_loads(data.get("extra_skills"))
     data["top_matching_terms"] = _safe_json_loads(data.get("top_matching_terms"))
+    data["ats_breakdown"] = _safe_json_dict(data.get("ats_breakdown"))
+    data["profile_breakdown"] = _safe_json_dict(data.get("profile_breakdown"))
     return data
 
 
@@ -227,11 +253,12 @@ def create_candidate(db_path: Path | str, payload: dict[str, Any]) -> int:
             INSERT INTO candidates (
                 name, email, resume_filename, stored_filename, job_id, job_title,
                 match_score, text_similarity, skill_coverage,
+                ats_score, ats_breakdown, profile_breakdown,
                 matched_skills, missing_skills, extra_skills, top_matching_terms,
                 extracted_text, cleaned_text, word_count, match_tier,
                 status, notes, upload_date
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload["name"],
@@ -243,6 +270,9 @@ def create_candidate(db_path: Path | str, payload: dict[str, Any]) -> int:
                 round(float(payload.get("match_score", 0.0)), 2),
                 round(float(payload.get("text_similarity", 0.0)), 2),
                 round(float(payload.get("skill_coverage", 0.0)), 2),
+                round(float(payload.get("ats_score", 0.0)), 2),
+                json.dumps(payload.get("ats_breakdown", {})),
+                json.dumps(payload.get("profile_breakdown", {})),
                 json.dumps(payload.get("matched_skills", [])),
                 json.dumps(payload.get("missing_skills", [])),
                 json.dumps(payload.get("extra_skills", [])),
@@ -273,6 +303,9 @@ def update_candidate_scores(
             SET match_score = ?,
                 text_similarity = ?,
                 skill_coverage = ?,
+                ats_score = ?,
+                ats_breakdown = ?,
+                profile_breakdown = ?,
                 matched_skills = ?,
                 missing_skills = ?,
                 extra_skills = ?,
@@ -284,6 +317,9 @@ def update_candidate_scores(
                 round(float(score_data["match_score"]), 2),
                 round(float(score_data["text_similarity"]), 2),
                 round(float(score_data["skill_coverage"]), 2),
+                round(float(score_data.get("ats_score", 0.0)), 2),
+                json.dumps(score_data.get("ats_breakdown", {})),
+                json.dumps(score_data.get("profile_breakdown", {})),
                 json.dumps(score_data.get("matched_skills", [])),
                 json.dumps(score_data.get("missing_skills", [])),
                 json.dumps(score_data.get("extra_skills", [])),
@@ -367,6 +403,7 @@ def list_candidates(
     order_map = {
         "score_desc": "match_score DESC, skill_coverage DESC, text_similarity DESC, id ASC",
         "score_asc": "match_score ASC, skill_coverage ASC, id ASC",
+        "ats_desc": "ats_score DESC, match_score DESC, id ASC",
         "skill_desc": "skill_coverage DESC, match_score DESC, id ASC",
         "similarity_desc": "text_similarity DESC, match_score DESC, id ASC",
         "newest": "upload_date DESC, id DESC",
@@ -448,11 +485,42 @@ def get_dashboard_metrics(db_path: Path | str) -> dict[str, Any]:
                 COUNT(*) AS total_candidates,
                 COALESCE(ROUND(AVG(match_score), 1), 0.0) AS avg_score,
                 COALESCE(ROUND(MAX(match_score), 1), 0.0) AS max_score,
+                COALESCE(ROUND(AVG(ats_score), 1), 0.0) AS avg_ats_score,
                 COALESCE(ROUND(AVG(text_similarity), 1), 0.0) AS avg_similarity,
                 COALESCE(ROUND(AVG(skill_coverage), 1), 0.0) AS avg_skill_coverage
             FROM candidates
             """
         ).fetchone()
+
+        # Aggregate Technical / Communication / Experience pillar averages for pie chart
+        pillar_rows = conn.execute("SELECT profile_breakdown FROM candidates").fetchall()
+        tech_vals, comm_vals, exp_vals = [], [], []
+        for pr in pillar_rows:
+            pd = _safe_json_dict(pr["profile_breakdown"])
+            if pd:
+                tech_vals.append(float(pd.get("technical", 0.0)))
+                comm_vals.append(float(pd.get("communication", 0.0)))
+                exp_vals.append(float(pd.get("experience", 0.0)))
+
+        avg_tech = round(sum(tech_vals) / len(tech_vals), 1) if tech_vals else 0.0
+        avg_comm = round(sum(comm_vals) / len(comm_vals), 1) if comm_vals else 0.0
+        avg_exp = round(sum(exp_vals) / len(exp_vals), 1) if exp_vals else 0.0
+        pillar_total = avg_tech + avg_comm + avg_exp
+        if pillar_total > 0:
+            tech_share = round((avg_tech / pillar_total) * 100.0, 1)
+            comm_share = round((avg_comm / pillar_total) * 100.0, 1)
+            exp_share = round(max(0.0, 100.0 - tech_share - comm_share), 1)
+        else:
+            tech_share = comm_share = exp_share = 0.0
+
+        pillar_summary = {
+            "technical": avg_tech,
+            "communication": avg_comm,
+            "experience": avg_exp,
+            "technical_pct": tech_share,
+            "communication_pct": comm_share,
+            "experience_pct": exp_share,
+        }
 
         total_jobs = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
 
@@ -516,8 +584,10 @@ def get_dashboard_metrics(db_path: Path | str) -> dict[str, Any]:
             "total_jobs": int(total_jobs),
             "avg_score": float(agg["avg_score"]),
             "max_score": float(agg["max_score"]),
+            "avg_ats_score": float(agg["avg_ats_score"]),
             "avg_similarity": float(agg["avg_similarity"]),
             "avg_skill_coverage": float(agg["avg_skill_coverage"]),
+            "pillar_summary": pillar_summary,
             "tier_counts": tier_counts,
             "score_buckets": buckets,
             "job_chart": job_chart,

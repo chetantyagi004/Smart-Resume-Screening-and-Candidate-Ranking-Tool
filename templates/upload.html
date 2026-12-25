@@ -338,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     Successfully analyzed ${data.processed.length} candidate(s) for <strong>${HireSmart.escapeHtml(data.job_title)}</strong>.
                 </div>`;
                 html += `<div class="table-responsive mb-3"><table class="hs-table"><thead><tr>
-                    <th>Candidate</th><th>Match Score</th><th>Similarity</th><th>Skill Coverage</th><th></th>
+                    <th>Candidate</th><th>Match Score</th><th>ATS Score</th><th>Similarity</th><th>Skill Coverage</th><th></th>
                 </tr></thead><tbody>`;
                 data.processed.forEach(item => {
                     html += `<tr>
@@ -347,6 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="small text-muted">${HireSmart.escapeHtml(item.email)}</div>
                         </td>
                         <td><strong class="text-success">${item.match_score.toFixed(1)}%</strong></td>
+                        <td><span class="hs-ats-pill">${(item.ats_score || 0).toFixed(1)}%</span></td>
                         <td class="small">${item.text_similarity.toFixed(1)}%</td>
                         <td class="small">${item.skill_coverage.toFixed(1)}% (${item.matched_count} matched)</td>
                         <td class="text-end"><a href="${item.profile_url}" class="btn btn-hs-soft btn-sm py-1 px-2">Profile</a></td>

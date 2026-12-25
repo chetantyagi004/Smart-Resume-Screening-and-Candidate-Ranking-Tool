@@ -85,13 +85,83 @@
     <div class="col-6 col-xl-3">
         <div class="hs-kpi">
             <div class="hs-kpi-top">
-                <span class="hs-kpi-label">Top Match Score</span>
-                <div class="hs-kpi-icon amber"><i class="bi bi-award-fill"></i></div>
+                <span class="hs-kpi-label">Avg ATS Score</span>
+                <div class="hs-kpi-icon amber"><i class="bi bi-file-check-fill"></i></div>
             </div>
-            <div class="hs-kpi-value">{{ "%.1f"|format(metrics.max_score) }}%</div>
+            <div class="hs-kpi-value">{{ "%.1f"|format(metrics.avg_ats_score) }}%</div>
             <div class="hs-kpi-meta">
-                <span class="text-success fw-semibold">{{ metrics.tier_counts['Strong Match'] }}</span>
-                <span>strong match(es) (&ge;75%)</span>
+                <span>Top Match: <strong class="text-success">{{ "%.1f"|format(metrics.max_score) }}%</strong></span>
+                <span>&bull;</span>
+                <span>{{ metrics.tier_counts['Strong Match'] }} strong</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Visual AI Score Flow Chart -->
+<section class="hs-card hs-card-static mb-4">
+    <div class="hs-card-header">
+        <h2 class="hs-card-title">
+            <i class="bi bi-diagram-3-fill text-success"></i>
+            AI Screening Score Flow Chart
+        </h2>
+        <span class="small text-muted">Live pipeline averages across all analyzed candidates</span>
+    </div>
+    <div class="hs-card-body">
+        <div class="hs-flow-chart">
+            <div class="hs-flow-node">
+                <div class="hs-flow-node-icon"><i class="bi bi-file-earmark-pdf-fill"></i></div>
+                <div class="hs-flow-node-step">Step 1</div>
+                <div class="hs-flow-node-title">PDF Resumes</div>
+                <div class="hs-flow-node-value">{{ metrics.total_uploaded }}</div>
+                <div class="hs-flow-node-sub">Uploaded &amp; validated</div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-node">
+                <div class="hs-flow-node-icon"><i class="bi bi-shield-check"></i></div>
+                <div class="hs-flow-node-step">Step 2</div>
+                <div class="hs-flow-node-title">Fair NLP Clean</div>
+                <div class="hs-flow-node-value">{{ metrics.total_analyzed }}</div>
+                <div class="hs-flow-node-sub">Traits stripped</div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-branches">
+                <div class="hs-flow-branch">
+                    <div class="text-start">
+                        <div class="hs-flow-node-step mb-0">Weight 60%</div>
+                        <div class="hs-flow-node-title">TF-IDF Similarity</div>
+                    </div>
+                    <div class="text-end font-mono">
+                        <div class="fw-bold text-success">{{ "%.1f"|format(metrics.avg_similarity) }}%</div>
+                        <div class="text-muted" style="font-size:0.7rem;">{{ "%.1f"|format(metrics.avg_similarity * 0.6) }} pts</div>
+                    </div>
+                </div>
+                <div class="hs-flow-branch teal">
+                    <div class="text-start">
+                        <div class="hs-flow-node-step mb-0">Weight 40%</div>
+                        <div class="hs-flow-node-title">Skill Coverage</div>
+                    </div>
+                    <div class="text-end font-mono">
+                        <div class="fw-bold" style="color:var(--hs-teal);">{{ "%.1f"|format(metrics.avg_skill_coverage) }}%</div>
+                        <div class="text-muted" style="font-size:0.7rem;">{{ "%.1f"|format(metrics.avg_skill_coverage * 0.4) }} pts</div>
+                    </div>
+                </div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-node hs-flow-node-final">
+                <div class="hs-flow-node-icon"><i class="bi bi-trophy-fill"></i></div>
+                <div class="hs-flow-node-step">Result</div>
+                <div class="hs-flow-node-title">Avg Match Score</div>
+                <div class="hs-flow-node-value">{{ "%.1f"|format(metrics.avg_score) }}%</div>
+                <div class="hs-flow-node-sub">60% Sim + 40% Skill</div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-node hs-flow-node-ats">
+                <div class="hs-flow-node-icon"><i class="bi bi-patch-check-fill"></i></div>
+                <div class="hs-flow-node-step">Readiness</div>
+                <div class="hs-flow-node-title">Avg ATS Score</div>
+                <div class="hs-flow-node-value">{{ "%.1f"|format(metrics.avg_ats_score) }}%</div>
+                <div class="hs-flow-node-sub">{{ classify_ats_grade(metrics.avg_ats_score) }}</div>
             </div>
         </div>
     </div>
@@ -99,14 +169,14 @@
 
 <!-- Charts Row -->
 <section class="row g-3 mb-4">
-    <div class="col-lg-7">
+    <div class="col-lg-4">
         <div class="hs-card h-100">
             <div class="hs-card-header">
                 <h2 class="hs-card-title">
                     <i class="bi bi-bar-chart-fill text-success"></i>
                     Score Distribution
                 </h2>
-                <span class="small text-muted">Candidates by % band</span>
+                <span class="small text-muted">By % band</span>
             </div>
             <div class="hs-card-body">
                 {% if metrics.total_analyzed > 0 %}
@@ -126,14 +196,57 @@
             </div>
         </div>
     </div>
-    <div class="col-lg-5">
+    <div class="col-lg-4">
         <div class="hs-card h-100">
             <div class="hs-card-header">
                 <h2 class="hs-card-title">
                     <i class="bi bi-pie-chart-fill text-success"></i>
+                    Technical / Comm / Experience
+                </h2>
+                <span class="small text-muted">Avg profile pie</span>
+            </div>
+            <div class="hs-card-body d-flex flex-column justify-content-center">
+                {% if metrics.total_analyzed > 0 %}
+                <div class="hs-chart-wrap-sm mb-3">
+                    <canvas id="pillarPieChart"></canvas>
+                </div>
+                <div class="row g-2 text-center small">
+                    <div class="col-4">
+                        <div class="p-2 rounded-3 hs-tier-box-strong">
+                            <div class="fw-bold">{{ "%.1f"|format(metrics.pillar_summary.technical_pct) }}%</div>
+                            <div style="font-size:0.7rem;">Technical</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 rounded-3 hs-tier-box-good">
+                            <div class="fw-bold">{{ "%.1f"|format(metrics.pillar_summary.communication_pct) }}%</div>
+                            <div style="font-size:0.7rem;">Comm.</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 rounded-3 hs-tier-box-fair">
+                            <div class="fw-bold">{{ "%.1f"|format(metrics.pillar_summary.experience_pct) }}%</div>
+                            <div style="font-size:0.7rem;">Experience</div>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="hs-empty-state py-4">
+                    <div class="hs-empty-icon"><i class="bi bi-pie-chart"></i></div>
+                    <p class="small mb-0">Profile pie chart appears after analyzing resumes.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="hs-card h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-circle-half text-success"></i>
                     Match Tier Breakdown
                 </h2>
-                <span class="small text-muted">Transparent thresholds</span>
+                <span class="small text-muted">Thresholds</span>
             </div>
             <div class="hs-card-body d-flex flex-column justify-content-center">
                 {% if metrics.total_analyzed > 0 %}
@@ -195,6 +308,7 @@
                             <th>Candidate</th>
                             <th>Job Role</th>
                             <th>Match Score</th>
+                            <th>ATS Score</th>
                             <th>Skills</th>
                             <th class="text-end">Profile</th>
                         </tr>
@@ -228,6 +342,9 @@
                                     {% set bar_cls = '' if c.match_score >= 75 else ('teal' if c.match_score >= 50 else ('amber' if c.match_score >= 30 else 'low')) %}
                                     <div class="hs-progress-bar {{ bar_cls }}" style="width: {{ c.match_score }}%;"></div>
                                 </div>
+                            </td>
+                            <td>
+                                <span class="hs-ats-pill">{{ "%.1f"|format(c.ats_score or 0) }}%</span>
                             </td>
                             <td>
                                 <span class="hs-skill-pill hs-skill-matched">
@@ -354,7 +471,41 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 2. Match Tier Doughnut Chart
+    // 2. Technical / Communication / Experience Pie Chart
+    const pillarCtx = document.getElementById('pillarPieChart');
+    if (pillarCtx) {
+        const pillars = {{ metrics.pillar_summary | tojson }};
+        new Chart(pillarCtx, {
+            type: 'pie',
+            data: {
+                labels: ['Technical', 'Communication', 'Experience'],
+                datasets: [{
+                    data: [pillars.technical, pillars.communication, pillars.experience],
+                    backgroundColor: ['#16a34a', '#0d9488', '#f59e0b'],
+                    borderWidth: 3,
+                    borderColor: getComputedStyle(document.documentElement).getPropertyValue('--hs-chart-slice-border').trim() || '#ffffff',
+                    hoverOffset: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const vals = [pillars.technical_pct, pillars.communication_pct, pillars.experience_pct];
+                                return ` ${ctx.label}: ${ctx.raw}/100 (${vals[ctx.dataIndex]}% share)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 3. Match Tier Doughnut Chart
     const tierCtx = document.getElementById('tierDoughnutChart');
     if (tierCtx) {
         const tiers = {{ metrics.tier_counts | tojson }};

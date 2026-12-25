@@ -1187,6 +1187,179 @@ body {
 }
 
 /* ==========================================================================
+   Visual Score Flow Chart (Light & Dark Theme Aware)
+   ========================================================================== */
+
+.hs-flow-chart {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 8px 2px;
+}
+
+.hs-flow-node {
+    flex: 1 1 0;
+    min-width: 138px;
+    background: var(--hs-surface);
+    border: 1px solid var(--hs-border-strong);
+    border-radius: 14px;
+    padding: 13px 14px;
+    text-align: center;
+    box-shadow: var(--hs-shadow-sm);
+    transition: var(--hs-transition);
+}
+
+.hs-flow-node:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--hs-shadow);
+    border-color: var(--hs-primary);
+}
+
+.hs-flow-node-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    margin: 0 auto 7px;
+    display: grid;
+    place-items: center;
+    background: var(--hs-primary-soft);
+    color: var(--hs-primary);
+    font-size: 1rem;
+}
+
+.hs-flow-node-step {
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    color: var(--hs-muted);
+    margin-bottom: 2px;
+}
+
+.hs-flow-node-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--hs-ink);
+    line-height: 1.25;
+}
+
+.hs-flow-node-value {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--hs-primary-deep);
+    margin-top: 4px;
+}
+
+.hs-flow-node-sub {
+    font-size: 0.71rem;
+    color: var(--hs-muted);
+    margin-top: 2px;
+}
+
+.hs-flow-branches {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1.35 1 0;
+    min-width: 190px;
+}
+
+.hs-flow-branch {
+    background: var(--hs-soft-panel-bg);
+    border: 1px solid var(--hs-formula-border);
+    border-left: 4px solid var(--hs-primary);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: var(--hs-transition);
+}
+
+.hs-flow-branch.teal {
+    border-left-color: var(--hs-teal);
+}
+
+.hs-flow-branch:hover {
+    transform: translateX(2px);
+    box-shadow: var(--hs-shadow-sm);
+}
+
+.hs-flow-node-final {
+    background: linear-gradient(135deg, #16a34a 0%, #0d9488 100%);
+    color: #ffffff;
+    border: none;
+    box-shadow: 0 8px 20px rgba(22, 163, 74, 0.28);
+}
+
+.hs-flow-node-final .hs-flow-node-step,
+.hs-flow-node-final .hs-flow-node-sub {
+    color: rgba(255, 255, 255, 0.84);
+}
+
+.hs-flow-node-final .hs-flow-node-title,
+.hs-flow-node-final .hs-flow-node-value {
+    color: #ffffff;
+}
+
+.hs-flow-node-final .hs-flow-node-icon {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.hs-flow-node-ats {
+    background: var(--hs-soft-panel-accent-bg);
+    border: 1.5px solid var(--hs-teal);
+}
+
+.hs-flow-node-ats .hs-flow-node-icon {
+    background: var(--hs-teal-soft);
+    color: var(--hs-teal);
+}
+
+.hs-flow-node-ats .hs-flow-node-value {
+    color: var(--hs-teal);
+}
+
+.hs-flow-arrow {
+    color: var(--hs-primary);
+    font-size: 1.25rem;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.85;
+}
+
+@media (max-width: 991.98px) {
+    .hs-flow-chart {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .hs-flow-arrow {
+        transform: rotate(90deg);
+        margin: -2px 0;
+    }
+}
+
+.hs-ats-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: var(--hs-teal-soft);
+    color: var(--hs-teal);
+    border: 1px solid rgba(13, 148, 136, 0.25);
+    white-space: nowrap;
+}
+
+/* ==========================================================================
    Responsive Design
    ========================================================================== */
 

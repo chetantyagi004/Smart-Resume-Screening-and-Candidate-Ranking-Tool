@@ -42,17 +42,187 @@
                 </div>
             </div>
             <div class="col-lg-5 text-lg-end">
-                <div class="d-inline-flex align-items-center gap-3 p-3 rounded-4 hs-soft-panel-accent">
+                <div class="d-inline-flex align-items-center gap-3 p-3 rounded-4 hs-soft-panel-accent flex-wrap justify-content-center">
                     <div class="text-start">
                         <div class="small text-muted fw-semibold">Cohort Rank</div>
                         <div class="fs-4 fw-extrabold text-dark">#{{ rank }} <span class="fs-6 text-muted fw-normal">/ {{ cohort_size }}</span></div>
                     </div>
                     <div class="vr"></div>
                     <div class="text-start">
-                        <div class="small text-muted fw-semibold">Final Match Score</div>
-                        <div class="fs-3 fw-extrabold text-success">{{ "%.2f"|format(candidate.match_score) }}%</div>
+                        <div class="small text-muted fw-semibold">Match Score</div>
+                        <div class="fs-4 fw-extrabold text-success">{{ "%.1f"|format(candidate.match_score) }}%</div>
+                    </div>
+                    <div class="vr"></div>
+                    <div class="text-start">
+                        <div class="small text-muted fw-semibold">ATS Score</div>
+                        <div class="fs-4 fw-extrabold" style="color:var(--hs-teal);">{{ "%.1f"|format(ats_breakdown.ats_score) }}%</div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Candidate Score Flow Chart -->
+<div class="hs-card hs-card-static mb-4">
+    <div class="hs-card-header">
+        <h2 class="hs-card-title">
+            <i class="bi bi-diagram-3-fill text-success"></i>
+            Candidate Score Flow Chart
+        </h2>
+        <span class="small text-muted">End-to-end calculation path for {{ candidate.name }}</span>
+    </div>
+    <div class="hs-card-body">
+        <div class="hs-flow-chart">
+            <div class="hs-flow-node">
+                <div class="hs-flow-node-icon"><i class="bi bi-file-earmark-pdf-fill"></i></div>
+                <div class="hs-flow-node-step">Input</div>
+                <div class="hs-flow-node-title">Resume PDF</div>
+                <div class="hs-flow-node-value">{{ candidate.word_count }} words</div>
+                <div class="hs-flow-node-sub">Parsed via PyMuPDF</div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-node">
+                <div class="hs-flow-node-icon"><i class="bi bi-shield-check"></i></div>
+                <div class="hs-flow-node-step">NLP Clean</div>
+                <div class="hs-flow-node-title">Fair Preprocess</div>
+                <div class="hs-flow-node-value">{{ (candidate.cleaned_text or '').split()|length }} tokens</div>
+                <div class="hs-flow-node-sub">Protected traits stripped</div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-branches">
+                <div class="hs-flow-branch">
+                    <div class="text-start">
+                        <div class="hs-flow-node-step mb-0">60% Weight</div>
+                        <div class="hs-flow-node-title">TF-IDF Similarity</div>
+                    </div>
+                    <div class="text-end font-mono">
+                        <div class="fw-bold text-success">{{ "%.1f"|format(candidate.text_similarity) }}%</div>
+                        <div class="text-muted" style="font-size:0.7rem;">{{ "%.2f"|format(sim_weighted) }} pts</div>
+                    </div>
+                </div>
+                <div class="hs-flow-branch teal">
+                    <div class="text-start">
+                        <div class="hs-flow-node-step mb-0">40% Weight</div>
+                        <div class="hs-flow-node-title">Skill Coverage</div>
+                    </div>
+                    <div class="text-end font-mono">
+                        <div class="fw-bold" style="color:var(--hs-teal);">{{ candidate.matched_skills|length }}/{{ candidate.matched_skills|length + candidate.missing_skills|length }} ({{ "%.1f"|format(candidate.skill_coverage) }}%)</div>
+                        <div class="text-muted" style="font-size:0.7rem;">{{ "%.2f"|format(skill_weighted) }} pts</div>
+                    </div>
+                </div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-node hs-flow-node-final">
+                <div class="hs-flow-node-icon"><i class="bi bi-trophy-fill"></i></div>
+                <div class="hs-flow-node-step">Final Match</div>
+                <div class="hs-flow-node-title">{{ candidate.match_tier }}</div>
+                <div class="hs-flow-node-value">{{ "%.2f"|format(candidate.match_score) }}%</div>
+                <div class="hs-flow-node-sub">Rank #{{ rank }} of {{ cohort_size }}</div>
+            </div>
+            <div class="hs-flow-arrow"><i class="bi bi-arrow-right-circle-fill"></i></div>
+            <div class="hs-flow-node hs-flow-node-ats">
+                <div class="hs-flow-node-icon"><i class="bi bi-patch-check-fill"></i></div>
+                <div class="hs-flow-node-step">ATS Check</div>
+                <div class="hs-flow-node-title">{{ ats_breakdown.ats_grade }}</div>
+                <div class="hs-flow-node-value">{{ "%.1f"|format(ats_breakdown.ats_score) }}%</div>
+                <div class="hs-flow-node-sub">100-pt rubric</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ATS Readiness Rubric + Technical / Communication / Experience Pie Chart -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-pie-chart-fill text-success"></i>
+                    Technical / Communication / Experience
+                </h2>
+                <span class="small text-muted">Profile balance pie chart</span>
+            </div>
+            <div class="hs-card-body">
+                <div class="row g-3 align-items-center">
+                    <div class="col-sm-6">
+                        <div class="hs-chart-wrap-sm">
+                            <canvas id="candidatePillarPie"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 d-flex flex-column gap-3">
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-semibold text-dark"><span class="d-inline-block rounded-circle me-1" style="width:9px;height:9px;background:#16a34a;"></span>Technical</span>
+                                <span class="font-mono">{{ "%.1f"|format(profile_breakdown.technical) }}/100 ({{ "%.1f"|format(profile_breakdown.technical_pct) }}%)</span>
+                            </div>
+                            <div class="hs-progress">
+                                <div class="hs-progress-bar" style="width: {{ profile_breakdown.technical }}%;"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-semibold text-dark"><span class="d-inline-block rounded-circle me-1" style="width:9px;height:9px;background:#0d9488;"></span>Communication</span>
+                                <span class="font-mono">{{ "%.1f"|format(profile_breakdown.communication) }}/100 ({{ "%.1f"|format(profile_breakdown.communication_pct) }}%)</span>
+                            </div>
+                            <div class="hs-progress">
+                                <div class="hs-progress-bar teal" style="width: {{ profile_breakdown.communication }}%;"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-semibold text-dark"><span class="d-inline-block rounded-circle me-1" style="width:9px;height:9px;background:#f59e0b;"></span>Experience</span>
+                                <span class="font-mono">{{ "%.1f"|format(profile_breakdown.experience) }}/100 ({{ "%.1f"|format(profile_breakdown.experience_pct) }}%)</span>
+                            </div>
+                            <div class="hs-progress">
+                                <div class="hs-progress-bar amber" style="width: {{ profile_breakdown.experience }}%;"></div>
+                            </div>
+                        </div>
+                        {% if profile_breakdown.estimated_years and profile_breakdown.estimated_years > 0 %}
+                        <div class="small text-muted">
+                            <i class="bi bi-clock-history text-success me-1"></i>
+                            Estimated experience: <strong class="text-dark">{{ "%.0f"|format(profile_breakdown.estimated_years) if profile_breakdown.estimated_years == profile_breakdown.estimated_years|int else "%.1f"|format(profile_breakdown.estimated_years) }} yr(s)</strong>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="hs-card hs-card-static h-100">
+            <div class="hs-card-header">
+                <h2 class="hs-card-title">
+                    <i class="bi bi-file-check-fill text-success"></i>
+                    ATS Readiness Score Breakdown
+                </h2>
+                <span class="hs-ats-pill">{{ "%.1f"|format(ats_breakdown.ats_score) }}% &bull; {{ ats_breakdown.ats_grade }}</span>
+            </div>
+            <div class="hs-card-body d-flex flex-column gap-3">
+                {% for chk in ats_breakdown.checks %}
+                <div>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold text-dark">{{ chk.label }} <span class="text-muted fw-normal">({{ chk.detail }})</span></span>
+                        <span class="font-mono text-success fw-semibold">{{ "%.1f"|format(chk.score) }} / {{ chk.max }}</span>
+                    </div>
+                    <div class="hs-progress">
+                        {% set pct = (chk.score / chk.max * 100) if chk.max > 0 else 0 %}
+                        <div class="hs-progress-bar {% if pct >= 75 %}{% elif pct >= 50 %}teal{% else %}amber{% endif %}" style="width: {{ pct }}%;"></div>
+                    </div>
+                </div>
+                {% endfor %}
+                {% if ats_breakdown.missing_sections %}
+                <div class="small text-muted pt-1">
+                    <i class="bi bi-info-circle text-warning me-1"></i>
+                    Missing standard section(s): {{ ats_breakdown.missing_sections|join(', ') }}
+                </div>
+                {% else %}
+                <div class="small text-success pt-1 fw-semibold">
+                    <i class="bi bi-check-circle-fill me-1"></i>
+                    All 5 standard ATS resume sections detected.
+                </div>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -327,6 +497,39 @@
 {% block extra_js %}
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const pillarCtx = document.getElementById('candidatePillarPie');
+    if (pillarCtx) {
+        const pb = {{ profile_breakdown | tojson }};
+        new Chart(pillarCtx, {
+            type: 'pie',
+            data: {
+                labels: ['Technical', 'Communication', 'Experience'],
+                datasets: [{
+                    data: [pb.technical, pb.communication, pb.experience],
+                    backgroundColor: ['#16a34a', '#0d9488', '#f59e0b'],
+                    borderWidth: 3,
+                    borderColor: getComputedStyle(document.documentElement).getPropertyValue('--hs-chart-slice-border').trim() || '#ffffff',
+                    hoverOffset: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const pcts = [pb.technical_pct, pb.communication_pct, pb.experience_pct];
+                                return ` ${ctx.label}: ${ctx.raw}/100 (${pcts[ctx.dataIndex]}% share)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     const ctx = document.getElementById('contributionChart');
     if (!ctx) return;
     new Chart(ctx, {
